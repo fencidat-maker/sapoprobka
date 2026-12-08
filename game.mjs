@@ -1,5 +1,5 @@
-import { boards, levels, newRun, step } from './model.mjs';
-import { makeRenderer } from './render.mjs';
+import { boards, levels, newRun, step } from './model.mjs?v=4';
+import { makeRenderer, pickNPC } from './render.mjs?v=4';
 
 const $ = id => document.getElementById(id);
 const draw = makeRenderer($('river'));
@@ -47,9 +47,11 @@ let run = newRun(levels[profile.level], boards[profile.board]);
 let toastUntil = 0;
 const pointer = new Map();
 const strokes = [];
+const targets = [];
 function clearInput() {
   pointer.clear();
   strokes.length = 0;
+  targets.length = 0;
 }
 function setMode(next) {
   clearInput();
@@ -75,9 +77,9 @@ function home(focus = true) {
   const best = profile.best[profile.level];
   renderPanel('<p class="eyebrow">' + run.level.time + ' · Нижегородская область</p>' +
     '<h1 id="heading" tabindex="-1">' + run.level.name + '</h1>' +
-    '<p>Стоячая вода. Чередуй гребки слева и справа, чтобы плыть прямо.</p>' +
+    '<p>Греби по извилистой Сурини и уступай встречным сапам.</p>' +
     buttons('На воду', 'Причал · ' + profile.wallet) +
-    '<p class="instructions">Свайп вниз — гребок вперёд. Свайп вверх — назад.' + (best ? ' · Рекорд ' + best.score : '') + '</p>', focus);
+    '<p class="instructions">Свайп вниз — вперёд, вверх — назад. Тап по NPC рядом — удар.' + (best ? ' · Рекорд ' + best.score : '') + '</p>', focus);
   $('main-action').onclick = start;
   $('alt-action').onclick = shop;
 }
@@ -172,6 +174,10 @@ river.addEventListener('pointerup', event => {
   const dx = event.clientX - start.x;
   if (Math.abs(dy) >= 26 && Math.abs(dy) >= Math.abs(dx) * 1.25) {
     strokes.push({ side: start.side, direction: Math.sign(dy) });
+  } else if (Math.hypot(dx, dy) < 12) {
+    const rect = river.getBoundingClientRect();
+    const target = pickNPC(run, rect.width, rect.height, event.clientX - rect.left, event.clientY - rect.top);
+    if (target) targets.push(target);
   }
 });
 for (const event of ['pointercancel','lostpointercapture']) {
@@ -189,13 +195,13 @@ function frame(now) {
     remainder += dt;
     while (remainder >= tick && !run.done) {
       remainder -= tick;
-      step(run, tick, strokes.shift());
+      step(run, tick, strokes.shift(), targets.shift());
       for (const event of run.events) {
-        play(event.type);
+        if (effects[event.type]) play(event.type);
         if (event.label) {
           $('toast').textContent = event.label;
           toastUntil = run.time + 1;
-          if (profile.sound) telegram?.HapticFeedback?.impactOccurred(event.type === 'fall' ? 'medium' : 'light');
+          if (profile.sound && event.type !== 'reach') telegram?.HapticFeedback?.impactOccurred(event.type === 'fall' ? 'medium' : 'light');
         }
       }
     }

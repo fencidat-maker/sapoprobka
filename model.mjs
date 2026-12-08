@@ -4,24 +4,28 @@ export const boards = [
   { name: 'Неваляшка', cost: 650, speed: 3.8, turn: 1.14, shield: 2, info: 'Два спасения от падения за заезд' }
 ];
 export const levels = [
-  { name: 'Суринь', time: 'Суббота, 12:00', cost: 0, length: 90, gap: 19, bend: .45, hue: '#306e68' },
+  { name: 'Суринь', time: 'Суббота, 12:00', cost: 0, length: 90, gap: 13, bend: 1.12, hue: '#306e68' },
   { name: 'Тосканка', time: 'Воскресенье, 10:30', cost: 500, length: 112, gap: 21, bend: .45, hue: '#3e7882' },
   { name: 'Ключик', time: 'Воскресенье, 16:00', cost: 800, length: 125, gap: 18, bend: 1.25, hue: '#27675a' }
 ];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export function channel(z, level) {
-  return { center: level.bend * (1.45 * Math.sin(z / 45) + .66 * Math.sin(z / 20)), width: 5.2 + .75 * Math.cos(z / 22) };
+  return { center: level.bend * (1.08 * Math.sin(z / 8.5) + .42 * Math.sin(z / 4.8)), width: 4.85 + .48 * Math.cos(z / 13) };
 }
 export function newRun(level = levels[0], board = boards[0]) {
   const people = [];
-  for (let z = 25, row = 0; z < level.length - 13; z += level.gap, row++) {
+  for (let z = 13, row = 0; z < level.length - 13; z += level.gap, row++) {
     for (let lane = 0; lane < (row % 3 === 1 ? 3 : 2); lane++) {
       const offset = (row % 3 === 1 ? [-3.1, 0, 3.1] : row % 2 ? [-2.7, .8] : [-.5, 2.8])[lane];
-      people.push({ x: channel(z, level).center + offset, origin: offset, z: z + lane * 1.1, phase: row * 1.3 + lane, color: (row + lane) % 4, splash: 0, fallen: false });
+      const pos = z + lane * 1.8;
+      const travel = (row + lane * 2) % 5 === 3 ? 1 : -1;
+      people.push({ id: people.length, x: channel(pos, level).center + offset, origin: offset,
+        z: pos, travel, speed: .82 + lane * .22 + (row % 3) * .12, heading: 0,
+        phase: row * 1.3 + lane, color: (row + lane) % 4, splash: 0, fallen: false });
     }
   }
   return { level, board, people, x: 0, z: 0, vx: 0, speed: 0, heading: 0, spin: 0, windupSide: 1, strokeDirection: 1, time: 0, points: 0, combo: 0, bestCombo: 0,
-    lastHit: -99, falls: 0, wet: 0, grace: 0, swing: 0, shield: board.shield, done: false, bonus: 0, events: [] };
+    lastHit: -99, falls: 0, wet: 0, grace: 0, swing: 0, shield: board.shield, attack: 0, attackSide: 1, done: false, bonus: 0, events: [] };
 }
 function fall(run, source) {
   if (run.grace > 0) return;
@@ -41,11 +45,16 @@ function fall(run, source) {
   run.events.push({ type: 'fall', label: source === 'bank' ? 'Берег! −50' : 'Плюх! −50' });
   run.points -= 50;
 }
-export function step(run, dt, stroke) {
+export function canHit(run, npc) {
+  return !run.wet && !run.done && !npc.fallen && Math.hypot(npc.x - run.x, npc.z - run.z) <= 2.45;
+}
+
+export function step(run, dt, stroke, target) {
   if (run.done) return;
   run.events.length = 0;
   run.time += dt;
   run.swing = Math.max(0, run.swing - dt);
+  run.attack = Math.max(0, run.attack - dt);
   run.grace = Math.max(0, run.grace - dt);
   run.wet = Math.max(0, run.wet - dt);
   if (run.time - run.lastHit > 2.8) run.combo = 0;
@@ -75,26 +84,34 @@ export function step(run, dt, stroke) {
     run.vx *= -.24;
     fall(run, 'bank');
   }
-  for (const npc of run.people) {
-    if (npc.fallen) {
-      npc.splash += dt;
-      continue;
-    }
-    const offset = npc.x - run.x;
-    const dx = Math.abs(offset);
-    const dz = npc.z - run.z;
-    if (run.swing > .11 && !run.wet && dx < 2.12 && offset * run.windupSide > -.25 && Math.abs(dz - run.strokeDirection * .65) < 1.4) {
-      npc.fallen = true;
-      npc.direction = npc.x < run.x ? -1 : 1;
+  if (target && run.people.includes(target) && !run.attack) {
+    if (canHit(run, target)) {
+      target.fallen = true;
+      target.direction = target.x < run.x ? -1 : 1;
+      run.attack = .34;
+      run.attackSide = target.direction;
       run.combo++;
       run.bestCombo = Math.max(run.bestCombo, run.combo);
       run.lastHit = run.time;
       const points = 100 + 50 * Math.min(5, run.combo - 1);
       run.points += points;
       run.events.push({ type: 'hit', label: '+' + points + (run.combo > 1 ? ' · ×' + run.combo : '') });
-    } else if (dx < .92 && Math.abs(dz) < 1.12 && Math.hypot(run.speed, run.vx) > .4) {
-      fall(run, 'npc');
+    } else if (!target.fallen && !run.wet) {
+      run.events.push({ type: 'reach', label: 'Подплыви ближе' });
     }
+  }
+  for (const npc of run.people) {
+    if (npc.fallen) {
+      npc.splash += dt;
+      continue;
+    }
+    const lastX = npc.x;
+    const dz = npc.travel * npc.speed * dt;
+    npc.z += dz;
+    npc.x = channel(npc.z, run.level).center + npc.origin + .25 * Math.sin(run.time * 1.15 + npc.phase);
+    npc.heading = Math.atan2(npc.x - lastX, Math.abs(dz));
+    const dx = Math.abs(npc.x - run.x);
+    if (dx < .74 && Math.abs(npc.z - run.z) < .85) fall(run, 'npc');
   }
   if (run.z >= run.level.length) {
     run.done = true;

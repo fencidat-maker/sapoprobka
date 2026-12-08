@@ -1,5 +1,5 @@
-import { channel } from './model.mjs';
-import { paintTerrain } from './terrain.mjs';
+import { canHit, channel } from './model.mjs?v=4';
+import { paintTerrain } from './terrain.mjs?v=4';
 const backdrop = new Image();
 backdrop.src = new URL('./river.jpg', import.meta.url);
 const atlas = Array.from({ length: 4 }, (_, n) => {
@@ -7,9 +7,41 @@ const atlas = Array.from({ length: 4 }, (_, n) => {
   img.src = new URL('./pose-' + n + '.png', import.meta.url);
   return img;
 });
+const bodies = Object.fromEntries(['front', 'rear'].map(view => [view, Array.from({ length: 4 }, (_, n) => {
+  const img = new Image();
+  img.src = new URL('./' + view + '-' + n + '.png', import.meta.url);
+  return img;
+})]));
 const colors = ['#d57747', '#edb753', '#b5c78b', '#a8abc7'];
 const ready = img => img.complete && img.naturalWidth;
 const hash = n => ((Math.sin(n * 127.1 + 8.3) * 43758.5453) % 1 + 1) % 1;
+
+function camera(w, h, z) {
+  const scale = w / 15;
+  const playerY = h * .77;
+  const depth = Math.max(12, h * .72 / scale);
+  const verticalScale = h * .72 / depth;
+  return { scale, playerY, depth, verticalScale,
+    project: (x, at) => ({ x: w / 2 + x * scale, y: playerY - (at - z) * verticalScale }) };
+}
+
+export function pickNPC(run, w, h, x, y) {
+  const { project, scale } = camera(w, h, run.z);
+  let nearest;
+  let best = Infinity;
+  for (const npc of run.people) {
+    if (npc.fallen) continue;
+    const p = project(npc.x, npc.z);
+    const dx = (p.x - x) / Math.max(14, scale * .65);
+    const dy = (p.y - scale * .38 - y) / Math.max(20, scale * 1.08);
+    const distance = dx * dx + dy * dy;
+    if (distance <= 1 && distance < best) {
+      nearest = npc;
+      best = distance;
+    }
+  }
+  return nearest;
+}
 
 export function makeRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -63,6 +95,40 @@ export function makeRenderer(canvas) {
     ctx.restore();
   }
 
+  function rider(x, y, size, heading, travel, frame, mirror, player, color, afloat = true) {
+    ctx.save();
+    ctx.translate(x, y);
+    const tint = player ? 0 : [0, 38, 86, 155][color];
+    oval(3, 5, size * .29, size * .40, '#0f36395c');
+    ctx.save();
+    ctx.rotate(travel < 0 ? Math.PI - heading : heading);
+    if (tint) ctx.filter = 'hue-rotate(' + tint + 'deg)';
+    if (ready(atlas[3])) {
+      ctx.drawImage(atlas[3], -size * .72, -size * .72, size * 1.44, size * 1.44);
+    } else {
+      oval(0, 0, size * .24, size * .48, '#f7e5b3');
+      oval(0, 0, size * .19, size * .43, '#e5ad4a');
+    }
+    ctx.restore();
+    if (afloat) {
+      const body = bodies[travel < 0 ? 'front' : 'rear'][frame];
+      const feet = Math.abs(heading) * size * .06;
+      ctx.translate(Math.sin(heading) * size * .085, feet);
+      if (mirror) ctx.scale(-1, 1);
+      if (tint) ctx.filter = 'hue-rotate(' + tint + 'deg)';
+      if (ready(body)) {
+        const height = size * 1.04;
+        const width = height * body.naturalWidth / body.naturalHeight;
+        const anchor = (travel < 0 ? [.52, .51, .54, .52] : [.51, .50, .48, .50])[frame];
+        ctx.drawImage(body, -width * anchor, -height * .92 + size * .14, width, height);
+      } else {
+        oval(0, -size * .19, size * .17, size * .26, '#d57747');
+        oval(0, -size * .46, size * .13, size * .14, '#f3d9b6');
+      }
+    }
+    ctx.restore();
+  }
+
   return function draw(run, cover) {
     if (!w || !h) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -74,13 +140,10 @@ export function makeRenderer(canvas) {
       if (ready(atlas[0])) puppet(w * .54, h * .38, w * .33, 0, -.14, true, 0);
       return;
     }
-    const scale = w / 15;
-    const depth = Math.max(12, h * .72 / scale);
-    const playerY = h * .77;
-    const project = (x, z) => ({ x: w / 2 + x * scale, y: playerY - (z - run.z) * h * .72 / depth });
+    const { scale, depth, playerY, verticalScale, project } = camera(w, h, run.z);
     const far = run.z + depth + 5;
     const near = run.z - depth * .45;
-    if (!paintTerrain(ctx, run, w, h, playerY, h * .72 / depth)) {
+    if (!paintTerrain(ctx, run, w, h, playerY, verticalScale)) {
       ctx.fillStyle = '#4d6240';
       ctx.fillRect(0, 0, w, h);
       function water(extra, fill) {
@@ -125,23 +188,36 @@ export function makeRenderer(canvas) {
       }
     }
     const ticks = Math.floor(run.time * 10);
-    for (const npc of [...run.people].sort((a,b) => b.z - a.z)) {
-      const p = project(npc.x, npc.z);
+    const actors = [...run.people, run].sort((a,b) => b.z - a.z);
+    for (const actor of actors) {
+      const p = project(actor.x, actor.z);
       if (p.y < -100 || p.y > h + 100) continue;
-      const size = scale * 1.85;
-      if (npc.fallen) {
-        const splash = project(npc.x + npc.direction * Math.min(.95, npc.splash * 2.8), npc.z);
-        if (npc.splash < .8) ripple(splash.x, splash.y, 7 + npc.splash * 41, 1 - npc.splash);
-        puppet(p.x, p.y, size, 3, .25, false, npc.color);
+      if (actor === run) {
+        const frame = run.attack ? 3 : run.swing > 0
+          ? (run.swing > .17 ? 1 : Math.abs(run.heading) > .14 ? 2 : 0)
+          : Math.abs(run.heading) > .19 ? 2 : 0;
+        const mirror = run.attack ? run.attackSide < 0 : frame === 2 ? run.heading < 0
+          : run.swing ? (run.windupSide < 0) === (run.strokeDirection > 0) : false;
+        for (let i = 0; i < 3; i++) {
+          ripple(p.x - run.vx * i * 1.5, p.y + Math.sign(run.speed) * (12 + i * 9),
+            15 + i * 5, (.45 - i * .11) * Math.min(1, Math.abs(run.speed) / 2));
+        }
+        rider(p.x, p.y, scale * 2.35, run.heading, 1, frame, mirror, true, 0, !run.wet);
+      } else if (actor.fallen) {
+        const splash = project(actor.x + actor.direction * Math.min(.95, actor.splash * 2.8), actor.z);
+        if (actor.splash < .8) ripple(splash.x, splash.y, 7 + actor.splash * 41, 1 - actor.splash);
+        rider(p.x, p.y, scale * 1.85, actor.heading, actor.travel, 0, false, false, actor.color, false);
       } else {
-        ripple(p.x, p.y + 12, scale * .64, .31);
-        puppet(p.x, p.y, size, Number((ticks + npc.color) % 11 < 3), Math.sin(ticks / 4 + npc.phase) * .14, false, npc.color);
+        const beat = (ticks + Math.floor(actor.phase * 4)) % 12;
+        const turn = Math.abs(actor.heading);
+        const frame = actor.travel < 0 && turn > .52 ? 3 : turn > .21 ? 2 : beat < 6 ? 1 : 0;
+        const mirror = frame >= 2 ? actor.heading < 0 : beat >= 6;
+        ripple(p.x, p.y + actor.travel * 12, scale * .64, .22);
+        if (canHit(run, actor)) ripple(p.x, p.y + 2, scale * .85, .68);
+        rider(p.x, p.y, scale * 1.85, actor.heading, actor.travel, frame, mirror, false, actor.color);
       }
     }
     const p = project(run.x, run.z);
-    const phase = run.wet ? 3 : run.swing > .23 ? 1 : run.swing > 0 ? 2 : 0;
-    for (let i = 0; i < 3; i++) ripple(p.x - run.vx * i * 1.5, p.y + 12 + i * 9, 15 + i * 5, (.45 - i * .11) * Math.min(1, Math.abs(run.speed) / 2));
-    puppet(p.x, p.y, scale * 2.35, phase, run.heading, true, 0, phase === 2 ? run.windupSide > 0 : run.windupSide < 0);
     if (run.swing && !run.wet) {
       const age = 1 - run.swing / .32;
       ripple(p.x + run.windupSide * scale * .76, p.y + run.strokeDirection * age * scale * .5,
