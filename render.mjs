@@ -35,10 +35,11 @@ export function makeRenderer(canvas) {
     ctx.ellipse(x, y, r, r * .38, 0, 0, 6.29);
     ctx.stroke();
   }
-  function puppet(x, y, size, phase, tilt, player, color) {
+  function puppet(x, y, size, phase, tilt, player, color, mirror = false) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(tilt);
+    if (mirror) ctx.scale(-1, 1);
     oval(4, 10, size * .29, size * .43, '#0f36395c');
     if (ready(atlas[phase])) {
       if (!player) ctx.filter = 'hue-rotate(' + [0, 38, 86, 155][color] + 'deg)';
@@ -135,9 +136,9 @@ export function makeRenderer(canvas) {
       }
     }
     const p = project(run.x, run.z);
-    const phase = run.wet ? 3 : run.swing > .42 ? 1 : run.swing > .22 ? 2 : 0;
-    for (let i = 0; i < 3; i++) ripple(p.x - run.vx * i * 1.5, p.y + 12 + i * 9, 15 + i * 5, .45 - i * .11);
-    puppet(p.x, p.y, scale * 2.35, phase, run.vx * .027, true, 0);
+    const phase = run.wet ? 3 : run.swing > .23 ? 1 : run.swing > 0 ? 2 : 0;
+    for (let i = 0; i < 3; i++) ripple(p.x - run.vx * i * 1.5, p.y + 12 + i * 9, 15 + i * 5, (.45 - i * .11) * Math.min(1, Math.abs(run.speed) / 2));
+    puppet(p.x, p.y, scale * 2.35, phase, run.heading, true, 0, phase === 2 ? run.windupSide > 0 : run.windupSide < 0);
     if (run.wet) ripple(p.x, p.y, 12 + (1.15 - run.wet) * 27, run.wet * .75);
     if (cover) {
       const title = project(0, run.z + depth * .46);

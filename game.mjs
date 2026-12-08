@@ -45,14 +45,11 @@ updateSound();
 let mode = 'home';
 let run = newRun(levels[profile.level], boards[profile.board]);
 let toastUntil = 0;
-const held = new Set();
 const pointer = new Map();
-let queuedPaddle = false;
+const strokes = [];
 function clearInput() {
   pointer.clear();
-  held.clear();
-  queuedPaddle = false;
-  document.querySelectorAll('.held').forEach(button => button.classList.remove('held'));
+  strokes.length = 0;
 }
 function setMode(next) {
   clearInput();
@@ -78,9 +75,9 @@ function home(focus = true) {
   const best = profile.best[profile.level];
   renderPanel('<p class="eyebrow">' + run.level.time + ' · Нижегородская область</p>' +
     '<h1 id="heading" tabindex="-1">' + run.level.name + '</h1>' +
-    '<p>Туристы перегородили русло. Найди проход или расчисти его веслом.</p>' +
+    '<p>Стоячая вода. Чередуй гребки слева и справа, чтобы плыть прямо.</p>' +
     buttons('На воду', 'Причал · ' + profile.wallet) +
-    '<p class="instructions">← → поворот · Пробел — взмах' + (best ? ' · Рекорд ' + best.score : '') + '</p>', focus);
+    '<p class="instructions">Свайп вниз — гребок вперёд. Свайп вверх — назад.' + (best ? ' · Рекорд ' + best.score : '') + '</p>', focus);
   $('main-action').onclick = start;
   $('alt-action').onclick = shop;
 }
@@ -148,36 +145,39 @@ function finish() {
   $('alt-action').onclick = shop;
 }
 
-const keys = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'paddle' };
+const keys = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
 addEventListener('keydown', event => {
   if (event.code === 'Escape' && mode === 'run') pause();
   else if (event.code === 'Escape' && mode === 'pause') resume();
   if (mode !== 'run' || !keys[event.code]) return;
   event.preventDefault();
-  held.add(event.code);
-  if (event.code === 'Space' && !event.repeat) queuedPaddle = true;
+  if (!event.repeat) strokes.push({ side: keys[event.code], direction: event.shiftKey ? -1 : 1 });
 });
-addEventListener('keyup', event => held.delete(event.code));
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 telegram?.onEvent?.('deactivated', pause);
-for (const control of ['left','right','paddle']) {
-  const button = $(control);
-  button.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || mode !== 'run') return;
-    event.preventDefault();
-    button.setPointerCapture(event.pointerId);
-    pointer.set(event.pointerId, control);
-    button.classList.add('held');
-    if (control === 'paddle') queuedPaddle = true;
-  });
-  const release = event => {
-    pointer.delete(event.pointerId);
-    if (![...pointer.values()].includes(control)) button.classList.remove('held');
-  };
-  for (const event of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(event, release);
-  button.addEventListener('contextmenu', event => event.preventDefault());
+const river = $('river');
+river.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || mode !== 'run') return;
+  const rect = river.getBoundingClientRect();
+  const boardX = rect.left + rect.width * (.5 + run.x / 15);
+  river.setPointerCapture(event.pointerId);
+  pointer.set(event.pointerId, { x: event.clientX, y: event.clientY, side: event.clientX < boardX ? -1 : 1 });
+});
+river.addEventListener('pointerup', event => {
+  const start = pointer.get(event.pointerId);
+  pointer.delete(event.pointerId);
+  if (mode !== 'run' || !start) return;
+  const dy = event.clientY - start.y;
+  const dx = event.clientX - start.x;
+  if (Math.abs(dy) >= 26 && Math.abs(dy) >= Math.abs(dx) * 1.25) {
+    strokes.push({ side: start.side, direction: Math.sign(dy) });
+  }
+});
+for (const event of ['pointercancel','lostpointercapture']) {
+  river.addEventListener(event, e => pointer.delete(e.pointerId));
 }
+river.addEventListener('contextmenu', event => event.preventDefault());
 
 let previous = 0;
 let remainder = 0;
@@ -187,11 +187,9 @@ function frame(now) {
   previous = now;
   if (mode === 'run') {
     remainder += dt;
-    const controls = new Set([...pointer.values(), ...Array.from(held, key => keys[key])]);
     while (remainder >= tick && !run.done) {
       remainder -= tick;
-      step(run, tick, Number(controls.has('right')) - Number(controls.has('left')), controls.has('paddle') || queuedPaddle);
-      if (run.swing || run.wet) queuedPaddle = false;
+      step(run, tick, strokes.shift());
       for (const event of run.events) {
         play(event.type);
         if (event.label) {
@@ -204,7 +202,7 @@ function frame(now) {
     if (run.time >= toastUntil) $('toast').textContent = '';
     $('clock').textContent = timer(run.time);
     $('score').textContent = run.points + (run.board.shield ? ' · Защита ' + run.shield : '');
-    $('distance').value = 100 * run.z / run.level.length;
+    $('distance').value = 100 * Math.max(0, run.z) / run.level.length;
     if (run.done) finish();
   } else remainder = 0;
   draw(run, mode === 'home' || mode === 'shop');
