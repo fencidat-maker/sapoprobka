@@ -1,4 +1,4 @@
-import { channel, levels } from './model.mjs?v=4';
+import { channel, levels } from './model.mjs?v=5';
 
 const plate = new Image();
 plate.src = new URL('./surin-terrain-hd.jpg', import.meta.url);

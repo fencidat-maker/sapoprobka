@@ -1,5 +1,5 @@
-import { canHit, channel } from './model.mjs?v=4';
-import { paintTerrain } from './terrain.mjs?v=4';
+import { attackTiming, canHit, channel } from './model.mjs?v=5';
+import { paintTerrain } from './terrain.mjs?v=5';
 const backdrop = new Image();
 backdrop.src = new URL('./river.jpg', import.meta.url);
 const atlas = Array.from({ length: 4 }, (_, n) => {
@@ -7,7 +7,7 @@ const atlas = Array.from({ length: 4 }, (_, n) => {
   img.src = new URL('./pose-' + n + '.png', import.meta.url);
   return img;
 });
-const bodies = Object.fromEntries(['front', 'rear'].map(view => [view, Array.from({ length: 4 }, (_, n) => {
+const bodies = Object.fromEntries(['front', 'rear', 'attack'].map(view => [view, Array.from({ length: 4 }, (_, n) => {
   const img = new Image();
   img.src = new URL('./' + view + '-' + n + '.png', import.meta.url);
   return img;
@@ -95,7 +95,7 @@ export function makeRenderer(canvas) {
     ctx.restore();
   }
 
-  function rider(x, y, size, heading, travel, frame, mirror, player, color, afloat = true) {
+  function rider(x, y, size, heading, travel, frame, mirror, player, color, afloat = true, striking = false) {
     ctx.save();
     ctx.translate(x, y);
     const tint = player ? 0 : [0, 38, 86, 155][color];
@@ -111,7 +111,7 @@ export function makeRenderer(canvas) {
     }
     ctx.restore();
     if (afloat) {
-      const body = bodies[travel < 0 ? 'front' : 'rear'][frame];
+      const body = bodies[striking ? 'attack' : travel < 0 ? 'front' : 'rear'][frame];
       const feet = Math.abs(heading) * size * .06;
       ctx.translate(Math.sin(heading) * size * .085, feet);
       if (mirror) ctx.scale(-1, 1);
@@ -119,13 +119,54 @@ export function makeRenderer(canvas) {
       if (ready(body)) {
         const height = size * 1.04;
         const width = height * body.naturalWidth / body.naturalHeight;
-        const anchor = (travel < 0 ? [.52, .51, .54, .52] : [.51, .50, .48, .50])[frame];
+        const anchor = (striking ? [.50, .49, .49, .49]
+          : travel < 0 ? [.52, .51, .54, .52] : [.51, .50, .48, .50])[frame];
         ctx.drawImage(body, -width * anchor, -height * .92 + size * .14, width, height);
       } else {
         oval(0, -size * .19, size * .17, size * .26, '#d57747');
         oval(0, -size * .46, size * .13, size * .14, '#f3d9b6');
       }
     }
+    ctx.restore();
+  }
+
+  function paintStrike(attack, p, aim, size) {
+    const { age, side } = attack;
+    const windup = Math.min(1, age / attackTiming.impact);
+    const recovery = Math.max(0, (age - attackTiming.impact) / (attackTiming.duration - attackTiming.impact));
+    const gripX = p.x + side * size * .15;
+    const gripY = p.y - size * .43;
+    const dx = aim.x - gripX;
+    const dy = aim.y - gripY;
+    const angle = Math.atan2(dy, dx) - side * 1.10 * (1 - windup ** 1.6) + side * .83 * Math.sin(recovery * Math.PI / 2);
+    const reach = Math.max(size * .36, Math.hypot(dx, dy));
+    const extension = size * .44 + (reach - size * .44) * (1 - (1 - windup) ** 2) * (1 - recovery * .58);
+    const blade = size * .25;
+    ctx.save();
+    ctx.translate(gripX, gripY);
+    ctx.rotate(angle);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#54311c';
+    ctx.lineWidth = Math.max(2, size * .045);
+    ctx.beginPath();
+    ctx.moveTo(-size * .14, 0);
+    ctx.lineTo(extension - blade * .7, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#e5b573';
+    ctx.lineWidth = Math.max(1, size * .022);
+    ctx.stroke();
+    const grain = ctx.createLinearGradient(0, -blade * .22, 0, blade * .22);
+    grain.addColorStop(0, '#f4daa1');
+    grain.addColorStop(.52, '#bc7c3d');
+    grain.addColorStop(1, '#774723');
+    ctx.fillStyle = grain;
+    ctx.beginPath();
+    ctx.moveTo(extension - blade, 0);
+    ctx.quadraticCurveTo(extension - blade * .6, -blade * .26, extension - blade * .16, -blade * .25);
+    ctx.quadraticCurveTo(extension, -blade * .23, extension, 0);
+    ctx.quadraticCurveTo(extension, blade * .23, extension - blade * .16, blade * .25);
+    ctx.quadraticCurveTo(extension - blade * .6, blade * .26, extension - blade, 0);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -193,16 +234,21 @@ export function makeRenderer(canvas) {
       const p = project(actor.x, actor.z);
       if (p.y < -100 || p.y > h + 100) continue;
       if (actor === run) {
-        const frame = run.attack ? 3 : run.swing > 0
-          ? (run.swing > .17 ? 1 : Math.abs(run.heading) > .14 ? 2 : 0)
+        const attack = run.attack;
+        const aim = attack && project(attack.x, attack.z);
+        const relative = attack && Math.abs(Math.atan2(attack.x - run.x, attack.z - run.z) - attack.heading);
+        const turn = relative && Math.min(relative, 2 * Math.PI - relative);
+        const frame = attack ? (attack.age < .045 || turn < .32 ? 0 : turn < 1.04 ? 1 : turn < 2.1 ? 2 : 3)
+          : run.swing > 0 ? (run.swing > .17 ? 1 : Math.abs(run.heading) > .14 ? 2 : 0)
           : Math.abs(run.heading) > .19 ? 2 : 0;
-        const mirror = run.attack ? run.attackSide < 0 : frame === 2 ? run.heading < 0
+        const mirror = attack ? attack.side < 0 : frame === 2 ? run.heading < 0
           : run.swing ? (run.windupSide < 0) === (run.strokeDirection > 0) : false;
         for (let i = 0; i < 3; i++) {
           ripple(p.x - run.vx * i * 1.5, p.y + Math.sign(run.speed) * (12 + i * 9),
             15 + i * 5, (.45 - i * .11) * Math.min(1, Math.abs(run.speed) / 2));
         }
-        rider(p.x, p.y, scale * 2.35, run.heading, 1, frame, mirror, true, 0, !run.wet);
+        rider(p.x, p.y, scale * 2.35, run.heading, 1, frame, mirror, true, 0, !run.wet, Boolean(attack));
+        if (attack && !run.wet) paintStrike(attack, p, aim, scale * 2.35);
       } else if (actor.fallen) {
         const splash = project(actor.x + actor.direction * Math.min(.95, actor.splash * 2.8), actor.z);
         if (actor.splash < .8) ripple(splash.x, splash.y, 7 + actor.splash * 41, 1 - actor.splash);
@@ -218,7 +264,7 @@ export function makeRenderer(canvas) {
       }
     }
     const p = project(run.x, run.z);
-    if (run.swing && !run.wet) {
+    if (run.swing && !run.wet && !run.attack) {
       const age = 1 - run.swing / .32;
       ripple(p.x + run.windupSide * scale * .76, p.y + run.strokeDirection * age * scale * .5,
         scale * (.12 + age * .43), (1 - age) * .63);

@@ -8,6 +8,7 @@ export const levels = [
   { name: 'Тосканка', time: 'Воскресенье, 10:30', cost: 500, length: 112, gap: 21, bend: .45, hue: '#3e7882' },
   { name: 'Ключик', time: 'Воскресенье, 16:00', cost: 800, length: 125, gap: 18, bend: 1.25, hue: '#27675a' }
 ];
+export const attackTiming = { impact: .13, duration: .39 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export function channel(z, level) {
   return { center: level.bend * (1.08 * Math.sin(z / 8.5) + .42 * Math.sin(z / 4.8)), width: 4.85 + .48 * Math.cos(z / 13) };
@@ -25,7 +26,7 @@ export function newRun(level = levels[0], board = boards[0]) {
     }
   }
   return { level, board, people, x: 0, z: 0, vx: 0, speed: 0, heading: 0, spin: 0, windupSide: 1, strokeDirection: 1, time: 0, points: 0, combo: 0, bestCombo: 0,
-    lastHit: -99, falls: 0, wet: 0, grace: 0, swing: 0, shield: board.shield, attack: 0, attackSide: 1, done: false, bonus: 0, events: [] };
+    lastHit: -99, falls: 0, wet: 0, grace: 0, swing: 0, shield: board.shield, attack: null, done: false, bonus: 0, events: [] };
 }
 function fall(run, source) {
   if (run.grace > 0) return;
@@ -49,12 +50,39 @@ export function canHit(run, npc) {
   return !run.wet && !run.done && !npc.fallen && Math.hypot(npc.x - run.x, npc.z - run.z) <= 2.45;
 }
 
+function advanceAttack(run, dt) {
+  const attack = run.attack;
+  attack.age += dt;
+  if (run.wet || attack.age >= attackTiming.duration) {
+    run.attack = null;
+    return;
+  }
+  if (attack.landed) return;
+  const target = attack.target;
+  attack.x = target.x;
+  attack.z = target.z;
+  if (attack.age < attackTiming.impact) return;
+  if (!canHit(run, target)) {
+    run.events.push({ type: 'reach', label: 'Подплыви ближе' });
+    run.attack = null;
+    return;
+  }
+  attack.landed = true;
+  target.fallen = true;
+  target.direction = Math.sign(target.x - run.x) || attack.side;
+  run.combo++;
+  run.bestCombo = Math.max(run.bestCombo, run.combo);
+  run.lastHit = run.time;
+  const points = 100 + 50 * Math.min(5, run.combo - 1);
+  run.points += points;
+  run.events.push({ type: 'hit', label: '+' + points + (run.combo > 1 ? ' · ×' + run.combo : '') });
+}
+
 export function step(run, dt, stroke, target) {
   if (run.done) return;
   run.events.length = 0;
   run.time += dt;
   run.swing = Math.max(0, run.swing - dt);
-  run.attack = Math.max(0, run.attack - dt);
   run.grace = Math.max(0, run.grace - dt);
   run.wet = Math.max(0, run.wet - dt);
   if (run.time - run.lastHit > 2.8) run.combo = 0;
@@ -86,20 +114,16 @@ export function step(run, dt, stroke, target) {
   }
   if (target && run.people.includes(target) && !run.attack) {
     if (canHit(run, target)) {
-      target.fallen = true;
-      target.direction = target.x < run.x ? -1 : 1;
-      run.attack = .34;
-      run.attackSide = target.direction;
-      run.combo++;
-      run.bestCombo = Math.max(run.bestCombo, run.combo);
-      run.lastHit = run.time;
-      const points = 100 + 50 * Math.min(5, run.combo - 1);
-      run.points += points;
-      run.events.push({ type: 'hit', label: '+' + points + (run.combo > 1 ? ' · ×' + run.combo : '') });
+      const dx = target.x - run.x;
+      const dz = target.z - run.z;
+      const cross = dx * Math.cos(run.heading) - dz * Math.sin(run.heading);
+      run.attack = { target, age: 0, x: target.x, z: target.z, heading: run.heading,
+        side: cross < 0 ? -1 : 1, landed: false };
     } else if (!target.fallen && !run.wet) {
       run.events.push({ type: 'reach', label: 'Подплыви ближе' });
     }
   }
+  if (run.attack) advanceAttack(run, dt);
   for (const npc of run.people) {
     if (npc.fallen) {
       npc.splash += dt;
@@ -111,7 +135,7 @@ export function step(run, dt, stroke, target) {
     npc.x = channel(npc.z, run.level).center + npc.origin + .25 * Math.sin(run.time * 1.15 + npc.phase);
     npc.heading = Math.atan2(npc.x - lastX, Math.abs(dz));
     const dx = Math.abs(npc.x - run.x);
-    if (dx < .74 && Math.abs(npc.z - run.z) < .85) fall(run, 'npc');
+    if (npc !== run.attack?.target && dx < .74 && Math.abs(npc.z - run.z) < .85) fall(run, 'npc');
   }
   if (run.z >= run.level.length) {
     run.done = true;
