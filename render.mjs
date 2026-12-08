@@ -1,4 +1,5 @@
 import { channel } from './model.mjs';
+import { paintTerrain } from './terrain.mjs';
 const backdrop = new Image();
 backdrop.src = new URL('./river.jpg', import.meta.url);
 const atlas = Array.from({ length: 4 }, (_, n) => {
@@ -79,36 +80,38 @@ export function makeRenderer(canvas) {
     const project = (x, z) => ({ x: w / 2 + x * scale, y: playerY - (z - run.z) * h * .72 / depth });
     const far = run.z + depth + 5;
     const near = run.z - depth * .45;
-    ctx.fillStyle = '#4d6240';
-    ctx.fillRect(0, 0, w, h);
-    function water(extra, fill) {
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      for (const sign of [-1, 1]) {
-        for (let i = 0; i <= 57; i++) {
-          const z = sign < 0 ? far + (near - far) * i / 57 : near + (far - near) * i / 57;
-          const { center, width } = channel(z, run.level);
-          const p = project(center + sign * (width + extra), z);
-          if (sign < 0 && !i) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
+    if (!paintTerrain(ctx, run, w, h, playerY, h * .72 / depth)) {
+      ctx.fillStyle = '#4d6240';
+      ctx.fillRect(0, 0, w, h);
+      function water(extra, fill) {
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        for (const sign of [-1, 1]) {
+          for (let i = 0; i <= 57; i++) {
+            const z = sign < 0 ? far + (near - far) * i / 57 : near + (far - near) * i / 57;
+            const { center, width } = channel(z, run.level);
+            const p = project(center + sign * (width + extra), z);
+            if (sign < 0 && !i) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
         }
+        ctx.fill();
       }
-      ctx.fill();
-    }
-    water(.62, '#9d8b50');
-    water(.27, '#b8aa68');
-    water(0, run.level.hue);
-    for (let i = Math.floor(near * 2); i < far * 2; i++) {
-      const z = i * .5;
-      const { center, width } = channel(z, run.level);
-      const side = i % 2 ? 1 : -1;
-      const plant = project(center + side * (width + .55 + hash(i) * 2.4), z);
-      const crown = scale * (.28 + hash(i + 11) * .63);
-      oval(plant.x + 4, plant.y + 4, crown, crown * .59, '#1b382d');
-      oval(plant.x, plant.y, crown * .91, crown * .81, ['#71804a','#506d40','#7c8e50'][Math.abs(i % 3)]);
-      oval(plant.x - crown * .22, plant.y - crown * .27, crown * .42, crown * .34, '#bac18042');
-      const wave = project(center + (hash(i + 90) * 2 - 1) * width * .89, z);
-      oval(wave.x, wave.y, 3 + hash(i + 21) * 12, .75, '#b4d7bf54');
+      water(.62, '#9d8b50');
+      water(.27, '#b8aa68');
+      water(0, run.level.hue);
+      for (let i = Math.floor(near * 2); i < far * 2; i++) {
+        const z = i * .5;
+        const { center, width } = channel(z, run.level);
+        const side = i % 2 ? 1 : -1;
+        const plant = project(center + side * (width + .55 + hash(i) * 2.4), z);
+        const crown = scale * (.28 + hash(i + 11) * .63);
+        oval(plant.x + 4, plant.y + 4, crown, crown * .59, '#1b382d');
+        oval(plant.x, plant.y, crown * .91, crown * .81, ['#71804a','#506d40','#7c8e50'][Math.abs(i % 3)]);
+        oval(plant.x - crown * .22, plant.y - crown * .27, crown * .42, crown * .34, '#bac18042');
+        const wave = project(center + (hash(i + 90) * 2 - 1) * width * .89, z);
+        oval(wave.x, wave.y, 3 + hash(i + 21) * 12, .75, '#b4d7bf54');
+      }
     }
     if (run.level.length < far) {
       const { center, width } = channel(run.level.length, run.level);
@@ -139,6 +142,11 @@ export function makeRenderer(canvas) {
     const phase = run.wet ? 3 : run.swing > .23 ? 1 : run.swing > 0 ? 2 : 0;
     for (let i = 0; i < 3; i++) ripple(p.x - run.vx * i * 1.5, p.y + 12 + i * 9, 15 + i * 5, (.45 - i * .11) * Math.min(1, Math.abs(run.speed) / 2));
     puppet(p.x, p.y, scale * 2.35, phase, run.heading, true, 0, phase === 2 ? run.windupSide > 0 : run.windupSide < 0);
+    if (run.swing && !run.wet) {
+      const age = 1 - run.swing / .32;
+      ripple(p.x + run.windupSide * scale * .76, p.y + run.strokeDirection * age * scale * .5,
+        scale * (.12 + age * .43), (1 - age) * .63);
+    }
     if (run.wet) ripple(p.x, p.y, 12 + (1.15 - run.wet) * 27, run.wet * .75);
     if (cover) {
       const title = project(0, run.z + depth * .46);
