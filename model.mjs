@@ -1,5 +1,5 @@
-import { autumnChannel } from './autumn.mjs?v=19';
-import { boardContact, separateBoards } from './contact.mjs?v=19';
+import { autumnChannel } from './autumn.mjs';
+import { boardContact, separateBoards } from './contact.mjs';
 
 export const boards = [
   { name: 'Прокатный', cost: 0, speed: 4.2, turn: 1.05, shield: 0, info: 'Лёгкий и предсказуемый' },
@@ -142,10 +142,19 @@ function resolveContacts(run) {
   const boats = run.people.filter(npc => !npc.fallen && Math.abs(npc.z - run.z) < 26);
   const velocities = boats.map(npc => ({ x: npc.velocityX, z: npc.velocityZ }));
   let impact = 0;
+  let impactAlignment = 0;
   for (let i = 0; i < boats.length; i++) {
     const npc = boats[i];
     const hit = boardContact(run, npc);
-    if (hit) impact = Math.max(impact, separateBoards(run, npc, hit, playerVelocity, velocities[i]));
+    if (hit) {
+      const closing = separateBoards(run, npc, hit, playerVelocity, velocities[i]);
+      if (closing > impact) {
+        impact = closing;
+        // 1 = head-on, 0 = a glancing side scrape. Side scrapes are much
+        // less destabilising for the rider than a fast bow-to-bow hit.
+        impactAlignment = Math.abs(hit.x * Math.sin(run.heading) + hit.z * Math.cos(run.heading));
+      }
+    }
     for (let j = i + 1; j < boats.length; j++) {
       const other = boats[j];
       if (Math.abs(npc.z - other.z) > 2 || Math.abs(npc.x - other.x) > 2) continue;
@@ -162,7 +171,15 @@ function resolveContacts(run) {
   run.z = Math.max(-4, run.z);
   run.speed = playerVelocity.z / Math.cos(run.heading);
   run.vx = playerVelocity.x - Math.abs(run.speed) * Math.sin(run.heading);
-  if (impact > 2.4) fall(run, 'npc');
+  if (impact > 2.75) {
+    const side = 1 - impactAlignment;
+    const threshold = 3.05 + side * .62;
+    const risk = clamp((impact - threshold) / 1.65, 0, 1);
+    // Keep the outcome physical but avoid making every contact a fall. The
+    // deterministic gate prevents frame-rate-dependent randomness.
+    const gate = (Math.sin(run.time * 17.31 + run.x * 2.7 + run.z * .41) + 1) * .5;
+    if (risk >= .92 || gate < risk) fall(run, 'npc');
+  }
 }
 
 export function step(run, dt, stroke, target) {
@@ -179,9 +196,15 @@ export function step(run, dt, stroke, target) {
     run.swing = .32;
     run.windupSide = side;
     run.strokeDirection = direction;
-    run.drive = clamp(run.drive + direction * 2.25 * run.board.speed / 4.2, -3, 3);
-    run.steer = clamp(run.steer + turn * .76 * run.board.turn, -1.6, 1.6);
-    run.torque = clamp(run.torque + turn * .84 * run.board.turn, -1.7, 1.7);
+    const reverse = direction < 0;
+    // A reverse stroke is primarily a pivot: a small amount of translation,
+    // with a stronger turning impulse so the board can be lined up precisely.
+    const drivePower = reverse ? .78 : 2.25;
+    const steerPower = reverse ? 1.02 : .76;
+    const torquePower = reverse ? 1.28 : .84;
+    run.drive = clamp(run.drive + direction * drivePower * run.board.speed / 4.2, -3, 3);
+    run.steer = clamp(run.steer + turn * steerPower * run.board.turn, -1.6, 1.6);
+    run.torque = clamp(run.torque + turn * torquePower * run.board.turn, -1.7, 1.7);
     run.events.push({ type: 'paddle' });
   }
   const transfer = 1 - Math.exp(-8 * dt);

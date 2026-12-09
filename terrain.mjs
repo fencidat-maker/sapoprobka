@@ -1,8 +1,8 @@
-import { channel } from './model.mjs?v=19';
-import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=19';
+import { channel } from './model.mjs';
+import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs';
 
 export const autumnPlate = new Image();
-autumnPlate.src = new URL('./autumn-river-wide-hd.jpg?v=19', import.meta.url);
+autumnPlate.src = new URL('./autumn-river-wide-hd.jpg', import.meta.url);
 const foliage = new Image();
 foliage.src = new URL('./autumn-foliage.png', import.meta.url);
 const hash = n => Math.sin(n * 91.73 + 6.1) * 43758 % 1 + 1;
@@ -111,6 +111,10 @@ export function paintTerrain(ctx, run, w, h, playerY, verticalScale, scale) {
   const low = Math.floor((near - autumnMapStart) / autumnMapLength);
   const high = Math.floor((far - autumnMapStart) / autumnMapLength);
   const length = autumnMapLength * verticalScale;
+  // The supplied plate has a black generator margin at its top. Sample only
+  // the photographic portion so the finish never reveals that margin.
+  const sourceTop = Math.round(autumnPlate.naturalHeight * .225);
+  const sourceSpan = autumnPlate.naturalHeight - sourceTop;
   const mapWidth = autumnWidth * scale;
   const mapLeft = (w - mapWidth) / 2;
   for (let index = low; index <= high; index++) {
@@ -121,9 +125,9 @@ export function paintTerrain(ctx, run, w, h, playerY, verticalScale, scale) {
     const visibleBottom = Math.min(h, top + length);
     const visibleHeight = visibleBottom - visibleTop;
     if (visibleHeight <= 0) continue;
-    const sourceHeight = visibleHeight / length * autumnPlate.naturalHeight;
-    const sourceY = (index % 2 ? top + length - visibleBottom : visibleTop - top)
-      / length * autumnPlate.naturalHeight;
+    const sourceHeight = visibleHeight / length * sourceSpan;
+    const sourceY = sourceTop + (index % 2 ? top + length - visibleBottom : visibleTop - top)
+      / length * sourceSpan;
     ctx.save();
     if (index % 2) {
       ctx.translate(0, visibleBottom);

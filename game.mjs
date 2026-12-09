@@ -1,7 +1,7 @@
-import { frameMonitor } from './performance.mjs?v=19';
-import { snapshot, interpolate } from './motion.mjs?v=19';
-import { boards, levels, newRun, step } from './model.mjs?v=19';
-import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=19';
+import { frameMonitor } from './performance.mjs';
+import { snapshot, interpolate } from './motion.mjs';
+import { boards, levels, newRun, step } from './model.mjs';
+import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs';
 
 const $ = id => document.getElementById(id);
 const draw = makeRenderer($('river'));
@@ -118,7 +118,7 @@ function home(focus = true) {
     '<h1 id="heading" tabindex="-1">' + run.level.name + '</h1>' +
     '<p>Греби вдоль берега и уступай встречным сапам.</p>' +
     buttons('На воду', 'Причал · ' + profile.wallet) +
-    '<p class="instructions">Свайп вниз — вперёд, вверх — назад. Тап по NPC рядом — удар.' + (best ? ' · Рекорд ' + best.score : '') + '</p>', focus);
+    '<p class="instructions">Свайп вниз — назад и разворот, вверх — вперёд. Тап по NPC рядом — удар.' + (best ? ' · Рекорд ' + best.score : '') + '</p>', focus);
   $('main-action').onclick = start;
   $('alt-action').onclick = shop;
 }
@@ -212,7 +212,8 @@ river.addEventListener('pointerup', event => {
   const dy = event.clientY - start.y;
   const dx = event.clientX - start.x;
   if (Math.abs(dy) >= 26 && Math.abs(dy) >= Math.abs(dx) * 1.25) {
-    strokes.push({ side: start.side, direction: Math.sign(dy) });
+    // Downward swipes are the reverse/pivot stroke; upward swipes drive ahead.
+    strokes.push({ side: start.side, direction: -Math.sign(dy) });
   } else if (Math.hypot(dx, dy) < 12) {
     const rect = river.getBoundingClientRect();
     const target = pickNPC(run, rect.width, rect.height, event.clientX - rect.left, event.clientY - rect.top);

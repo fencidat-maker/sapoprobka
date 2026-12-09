@@ -1,16 +1,18 @@
-import { attackTiming, canHit, channel } from './model.mjs?v=19';
-import { autumnWidth } from './autumn.mjs?v=19';
-import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=19';
+import { attackTiming, canHit, channel } from './model.mjs';
+import { autumnWidth } from './autumn.mjs';
+import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs';
 const backdrop = new Image();
 backdrop.src = new URL('./river.jpg', import.meta.url);
 const deck = new Image();
-deck.src = new URL('./npc-user-boards.png?v=19', import.meta.url);
+deck.src = new URL('./npc-user-boards.png?v=14', import.meta.url);
 const heroAtlas = new Image();
-heroAtlas.src = new URL('./hero-user-atlas.png?v=19', import.meta.url);
+heroAtlas.src = new URL('./hero-user-atlas.png?v=14', import.meta.url);
 const heroBoard = new Image();
-heroBoard.src = new URL('./hero-user-board.png?v=19', import.meta.url);
+heroBoard.src = new URL('./hero-user-board.png?v=14', import.meta.url);
+const heroFall = new Image();
+heroFall.src = new URL('./hero-user-fall.png?v=20', import.meta.url);
 const npcAtlas = new Image();
-npcAtlas.src = new URL('./npc-user-atlas.png?v=19', import.meta.url);
+npcAtlas.src = new URL('./npc-user-atlas.png?v=14', import.meta.url);
 const npcBackFirst = new Set([4, 8, 10]);
 const ready = img => img.complete && img.naturalWidth;
 const hash = n => ((Math.sin(n * 127.1 + 8.3) * 43758.5453) % 1 + 1) % 1;
@@ -156,7 +158,16 @@ export function makeRenderer(canvas) {
     ctx.save();
     ctx.rotate(travel < 0 ? Math.PI - heading : heading);
     deckShadow(size, time, boardSkin);
-    if (player && ready(heroBoard)) {
+    if (player && !afloat && ready(heroFall)) {
+      // The supplied water-fall pose already contains the board and paddle.
+      // Keep it upright with the character instead of banking the rider.
+      ctx.restore();
+      if (mirror) ctx.scale(-1, 1);
+      const fallSize = size * 1.72;
+      ctx.drawImage(heroFall, -fallSize * .5, -fallSize * .5, fallSize, fallSize);
+      ctx.restore();
+      return;
+    } else if (player && ready(heroBoard)) {
       const bh = size * 1.11;
       const bw = bh * heroBoard.naturalWidth / heroBoard.naturalHeight;
       ctx.drawImage(heroBoard, -bw / 2, -bh / 2, bw, bh);
