@@ -1,7 +1,7 @@
-import { frameMonitor } from './performance.mjs';
-import { snapshot, interpolate } from './motion.mjs';
-import { boards, levels, newRun, step } from './model.mjs';
-import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs';
+import { frameMonitor } from './performance.mjs?v=21';
+import { snapshot, interpolate } from './motion.mjs?v=21';
+import { boards, levels, newRun, step } from './model.mjs?v=21';
+import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=21';
 
 const $ = id => document.getElementById(id);
 const draw = makeRenderer($('river'));
