@@ -1,6 +1,7 @@
-import { snapshot, interpolate } from './motion.mjs?v=12';
-import { boards, levels, newRun, step } from './model.mjs?v=12';
-import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=12';
+import { frameMonitor } from './performance.mjs?v=13';
+import { snapshot, interpolate } from './motion.mjs?v=13';
+import { boards, levels, newRun, step } from './model.mjs?v=13';
+import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=13';
 
 const $ = id => document.getElementById(id);
 const draw = makeRenderer($('river'));
@@ -27,8 +28,34 @@ for (const name of ['paddle', 'hit', 'fall', 'shield', 'finish', 'music']) {
   effects[name].volume = name === 'music' ? .29 : .56;
 }
 effects.music.loop = true;
+let audioContext;
+const soundBuffers = new Map();
+async function prepareSounds() {
+  const AudioEngine = window.AudioContext || window.webkitAudioContext;
+  if (!AudioEngine) return;
+  try { audioContext = new AudioEngine(); } catch { return; }
+  await Promise.all(['paddle', 'hit', 'fall', 'shield', 'finish'].map(async name => {
+    try {
+      const response = await fetch(effects[name].src);
+      if (!response.ok) return;
+      soundBuffers.set(name, await audioContext.decodeAudioData(await response.arrayBuffer()));
+    } catch { /* HTML audio remains the fallback. */ }
+  }));
+}
+const soundsReady = prepareSounds();
 function play(name) {
   if (!profile.sound) return;
+  if (soundBuffers.has(name)) {
+    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+    const source = audioContext.createBufferSource();
+    const volume = audioContext.createGain();
+    source.buffer = soundBuffers.get(name);
+    volume.gain.value = .56;
+    source.connect(volume).connect(audioContext.destination);
+    source.onended = () => { source.disconnect(); volume.disconnect(); };
+    source.start();
+    return;
+  }
   const sound = effects[name];
   if (name !== 'music') sound.currentTime = 0;
   sound.play().catch(() => {});
@@ -192,17 +219,22 @@ for (const event of ['pointercancel','lostpointercapture']) {
 }
 river.addEventListener('contextmenu', event => event.preventDefault());
 
+const monitor = frameMonitor();
+const renderPose = { people: [] };
+let nextHud = 0;
+const setText = (id, value) => { const el=$(id); if (el.textContent !== value) el.textContent=value; };
 let previous = 0;
 let remainder = 0;
 const tick = 1 / 120;
 function frame(now) {
+  const started = performance.now();
   const dt = Math.min(.075, (now - (previous || now)) / 1000);
   previous = now;
   if (mode === 'run') {
     remainder += dt;
     while (remainder >= tick && !run.done) {
       remainder -= tick;
-      previousPose = snapshot(run);
+      previousPose = snapshot(run, previousPose);
       step(run, tick, strokes.shift(), targets.shift());
       for (const event of run.events) {
         if (effects[event.type]) play(event.type);
@@ -213,22 +245,26 @@ function frame(now) {
         }
       }
     }
-    if (run.time >= toastUntil) $('toast').textContent = '';
-    $('clock').textContent = timer(run.time);
-    $('score').textContent = run.points + (run.board.shield ? ' · Защита ' + run.shield : '');
-    $('distance').value = 100 * Math.max(0, run.z) / run.level.length;
+    if (run.time >= toastUntil) setText('toast', '');
+    setText('clock', timer(run.time));
+    setText('score', run.points + (run.board.shield ? ' · Защита ' + run.shield : ''));
+    if (now >= nextHud) {
+      $('distance').value = 100 * Math.max(0, run.z) / run.level.length;
+      nextHud = now + 100;
+    }
     if (run.done) finish();
   } else remainder = 0;
-  draw(mode === 'run' ? interpolate(previousPose, run, remainder / tick) : run, mode === 'home' || mode === 'shop');
+  draw(mode === 'run' ? interpolate(previousPose, run, remainder / tick, renderPose) : run, mode === 'home' || mode === 'shop');
+  monitor(now, started);
   requestAnimationFrame(frame);
 }
 const progress = $('loading-progress');
 $('loading-retry').onclick = () => location.reload();
-preloadGraphics( (loaded, total) => {
+Promise.all([soundsReady, preloadGraphics( (loaded, total) => {
   progress.max = total;
   progress.value = loaded;
   if (loaded === total - 1) $('loading-status').textContent = 'Готовим реку';
-}).then(() => {
+})]).then(() => {
   home(false);
   $('loading').hidden = true;
   requestAnimationFrame(frame);

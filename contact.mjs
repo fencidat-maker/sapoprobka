@@ -2,12 +2,17 @@ const hull = [-.78, -.39, 0, .39, .78];
 const diameter = .72;
 
 export function boardContact(a, b) {
+  if (Math.abs(b.x-a.x)>2.28 || Math.abs(b.z-a.z)>2.28) return;
+  const sa=Math.sin(a.heading), ca=Math.cos(a.heading);
+  const sb=Math.sin(b.heading), cb=Math.cos(b.heading);
   let contact;
   for (const i of hull) {
     for (const j of hull) {
-      const dx = b.x + Math.sin(b.heading) * j - a.x - Math.sin(a.heading) * i;
-      const dz = b.z + Math.cos(b.heading) * j - a.z - Math.cos(a.heading) * i;
-      const distance = Math.hypot(dx, dz);
+      const dx = b.x + sb * j - a.x - sa * i;
+      const dz = b.z + cb * j - a.z - ca * i;
+      const squared = dx*dx + dz*dz;
+      if (squared >= diameter*diameter) continue;
+      const distance = Math.sqrt(squared);
       if (distance >= diameter || (contact && contact.depth >= diameter - distance)) continue;
       contact = distance > .0001
         ? { x: dx / distance, z: dz / distance, depth: diameter - distance }

@@ -1,6 +1,6 @@
-import { attackTiming, canHit, channel } from './model.mjs?v=12';
-import { autumnWidth } from './autumn.mjs?v=12';
-import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=12';
+import { attackTiming, canHit, channel } from './model.mjs?v=13';
+import { autumnWidth } from './autumn.mjs?v=13';
+import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=13';
 const backdrop = new Image();
 backdrop.src = new URL('./river.jpg', import.meta.url);
 const deck = new Image();
@@ -58,7 +58,16 @@ export async function preloadGraphics(report) {
 }
 
 export function makeRenderer(canvas) {
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const shadow = document.createElement('canvas');
+  shadow.width = shadow.height = 96;
+  const shadowCtx = shadow.getContext('2d');
+  const soft = shadowCtx.createRadialGradient(48, 48, 5.76, 48, 48, 48);
+  soft.addColorStop(0, 'rgba(8,28,29,.37)');
+  soft.addColorStop(.52, 'rgba(8,28,29,.28)');
+  soft.addColorStop(1, 'rgba(8,28,29,0)');
+  shadowCtx.fillStyle = soft;
+  shadowCtx.fillRect(0, 0, 96, 96);
   let w, h, dpr;
   new ResizeObserver(() => {
     const rect = canvas.getBoundingClientRect();
@@ -136,12 +145,7 @@ export function makeRenderer(canvas) {
     ctx.save();
     ctx.translate(size * (.066 + .025 * Math.sin(wave)), size * .05);
     ctx.scale(size * (.32 + .027 * Math.sin(wave * 1.19)), size * (.66 + .034 * Math.cos(wave * .81)));
-    const soft = ctx.createRadialGradient(0, 0, .12, 0, 0, 1);
-    soft.addColorStop(0, 'rgba(8,28,29,.37)');
-    soft.addColorStop(.52, 'rgba(8,28,29,.28)');
-    soft.addColorStop(1, 'rgba(8,28,29,0)');
-    ctx.fillStyle = soft;
-    ctx.fillRect(-1, -1, 2, 2);
+    ctx.drawImage(shadow, -1, -1, 2, 2);
     ctx.restore();
   }
 

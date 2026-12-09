@@ -1,5 +1,5 @@
-import { channel } from './model.mjs?v=12';
-import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=12';
+import { channel } from './model.mjs?v=13';
+import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=13';
 
 export const autumnPlate = new Image();
 autumnPlate.src = new URL('./autumn-river-wide.jpg', import.meta.url);
@@ -116,14 +116,21 @@ export function paintTerrain(ctx, run, w, h, playerY, verticalScale, scale) {
   for (let index = low; index <= high; index++) {
     const z = autumnMapStart + (index + 1) * autumnMapLength;
     const top = playerY - (z - run.z) * verticalScale;
+    // Sample only the visible strip instead of submitting the entire tall map.
+    const visibleTop = Math.max(0, top);
+    const visibleBottom = Math.min(h, top + length);
+    const visibleHeight = visibleBottom - visibleTop;
+    if (visibleHeight <= 0) continue;
+    const sourceHeight = visibleHeight / length * autumnPlate.naturalHeight;
+    const sourceY = (index % 2 ? top + length - visibleBottom : visibleTop - top)
+      / length * autumnPlate.naturalHeight;
     ctx.save();
     if (index % 2) {
-      ctx.translate(0, top + length);
+      ctx.translate(0, visibleBottom);
       ctx.scale(1, -1);
-      ctx.drawImage(autumnPlate, mapLeft, 0, mapWidth, length + .5);
-    } else {
-      ctx.drawImage(autumnPlate, mapLeft, top, mapWidth, length + .5);
     }
+    ctx.drawImage(autumnPlate, 0, sourceY, autumnPlate.naturalWidth, sourceHeight,
+      mapLeft, index % 2 ? 0 : visibleTop, mapWidth, visibleHeight + .5);
     ctx.restore();
   }
   paintWater(ctx, run, w, h, playerY, verticalScale, scale, near, far);
