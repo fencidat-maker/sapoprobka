@@ -1,7 +1,7 @@
-import { frameMonitor } from './performance.mjs?v=18';
-import { snapshot, interpolate } from './motion.mjs?v=18';
-import { boards, levels, newRun, step } from './model.mjs?v=18';
-import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=18';
+import { frameMonitor } from './performance.mjs?v=19';
+import { snapshot, interpolate } from './motion.mjs?v=19';
+import { boards, levels, newRun, step } from './model.mjs?v=19';
+import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=19';
 
 const $ = id => document.getElementById(id);
 const draw = makeRenderer($('river'));
@@ -267,11 +267,11 @@ function frame(now) {
 }
 const progress = $('loading-progress');
 $('loading-retry').onclick = () => location.reload();
-Promise.all([soundsReady, preloadGraphics( (loaded, total) => {
+preloadGraphics( (loaded, total) => {
   progress.max = total;
   progress.value = loaded;
   if (loaded === total - 1) $('loading-status').textContent = 'Готовим реку';
-})]).then(() => {
+}).then(() => {
   home(false);
   $('loading').hidden = true;
   requestAnimationFrame(frame);
