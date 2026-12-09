@@ -1,5 +1,5 @@
-import { autumnChannel } from './autumn.mjs?v=9';
-import { boardContact, separateBoards } from './contact.mjs?v=9';
+import { autumnChannel } from './autumn.mjs?v=10';
+import { boardContact, separateBoards } from './contact.mjs?v=10';
 
 export const boards = [
   { name: 'Прокатный', cost: 0, speed: 4.2, turn: 1.05, shield: 0, info: 'Лёгкий и предсказуемый' },
@@ -17,6 +17,27 @@ export function channel(z, level) {
   if (level.autumn) return autumnChannel(z);
   return { center: level.bend * (1.08 * Math.sin(z / 8.5) + .42 * Math.sin(z / 4.8)), width: 4.85 + .48 * Math.cos(z / 13) };
 }
+const hullEdges = [[-.95,.10],[-.59,.24],[0,.31],[.59,.24],[.95,.10]];
+export function bankLimits(z, heading, level) {
+  if (!level.autumn) {
+    const { center, width } = channel(z, level);
+    return [center - width + .42, center + width - .42];
+  }
+  const sin = Math.sin(heading), cos = Math.cos(heading);
+  let min = -Infinity, max = Infinity;
+  for (const [along, beam] of hullEdges) {
+    for (const side of [-1, 1]) {
+      const across = side * beam;
+      const offsetX = along * sin + across * cos;
+      const offsetZ = along * cos - across * sin;
+      const bank = channel(z + offsetZ, level);
+      min = Math.max(min, bank.center - bank.width - offsetX);
+      max = Math.min(max, bank.center + bank.width - offsetX);
+    }
+  }
+  return [min, max];
+}
+
 export function newRun(level = levels[0], board = boards[0]) {
   const people = [];
   for (let z = level.autumn ? 9 : 13, row = 0; z < level.length - (level.autumn ? 8 : 13); z += level.gap, row++) {
@@ -106,8 +127,8 @@ function resolveContacts(run) {
     npc.bumpX += velocities[i].x - npc.velocityX;
     npc.bumpZ += velocities[i].z - npc.velocityZ;
   });
-  const bank = channel(run.z, run.level);
-  run.x = clamp(run.x, bank.center - bank.width + .42, bank.center + bank.width - .42);
+  const [left, right] = bankLimits(run.z, run.heading, run.level);
+  run.x = clamp(run.x, left, right);
   run.z = Math.max(-4, run.z);
   run.speed = playerVelocity.z / Math.cos(run.heading);
   run.vx = playerVelocity.x - Math.abs(run.speed) * Math.sin(run.heading);
@@ -149,9 +170,9 @@ export function step(run, dt, stroke, target) {
   if (Math.abs(run.vx) < .015) run.vx = 0;
   run.x += (Math.abs(run.speed) * Math.sin(run.heading) + run.vx) * dt;
   run.z = clamp(run.z + (run.speed * Math.cos(run.heading) + (run.level.current || 0)) * dt, -4, run.level.length);
-  const { center, width } = channel(run.z, run.level);
-  if (Math.abs(run.x - center) > width - .42) {
-    run.x = center + Math.sign(run.x - center) * (width - .47);
+  const [left, right] = bankLimits(run.z, run.heading, run.level);
+  if (run.x < left || run.x > right) {
+    run.x = clamp(run.x, left + .015, right - .015);
     run.vx *= -.24;
     fall(run, 'bank');
   }
@@ -192,8 +213,8 @@ export function step(run, dt, stroke, target) {
       npc.x += (lateral + npc.bumpX) * dt;
       npc.heading = clamp(Math.atan2(lateral, npc.speed), -.66, .66);
     }
-    const bank = channel(npc.z, run.level);
-    npc.x = clamp(npc.x, bank.center - bank.width + .38, bank.center + bank.width - .38);
+    const [minX, maxX] = bankLimits(npc.z, npc.heading, run.level);
+    npc.x = clamp(npc.x, minX, maxX);
     npc.velocityX = (npc.x - lastX) / dt;
     npc.velocityZ = dz / dt;
   }

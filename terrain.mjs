@@ -1,5 +1,5 @@
-import { channel } from './model.mjs?v=9';
-import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=9';
+import { channel } from './model.mjs?v=10';
+import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=10';
 
 export const autumnPlate = new Image();
 autumnPlate.src = new URL('./autumn-river-wide.jpg', import.meta.url);
@@ -59,33 +59,27 @@ export function paintWaterline(ctx, run, w, playerY, verticalScale, scale, near,
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const side of [-1, 1]) {
-    const trace = (start, end, inner) => {
+    const drift = time * .38 + (side + 1) * .5;
+    for (let i = Math.floor((near + drift) / 1.14) - 1; i <= (far + drift) / 1.14 + 1; i++) {
+      const start = i * 1.14 - drift;
+      const extent = .33 + .26 * (hash(i + 37 * side) / 2);
+      const visibility = .19 + .18 * (.5 + .5 * Math.sin(start * 1.2 + time * 1.7 + side));
       ctx.beginPath();
-      for (let step = 0; step <= 7; step++) {
-        const z = start + (end - start) * step / 7;
+      for (let n = 0; n <= 6; n++) {
+        const z = start + extent * n / 6;
         const { center, width } = channel(z, run.level);
-        const ripple = .044 * Math.sin(z * 5.2 + time * 1.65 + side)
-          + .022 * Math.sin(z * 11.6 - time * 1.13);
-        const x = w / 2 + (center + side * (width - inner + ripple)) * scale;
+        const ripple = .029 * Math.sin(z * 9.2 + time * 2.1 + side)
+          + .014 * Math.sin(z * 18.1 - time * 1.24);
+        const x = w / 2 + (center + side * (width - .043 + ripple)) * scale;
         const y = playerY - (z - run.z) * verticalScale;
-        if (step === 0) ctx.moveTo(x, y);
+        if (n === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-    };
-    for (let i = Math.floor(near / 2); i <= far / 2; i++) {
-      const z = i * 2;
-      const light = .12 + .14 * (.5 + .5 * Math.sin(i * 1.31 + time * 1.45 + side));
-      trace(z, z + 2, .065);
-      ctx.strokeStyle = 'rgba(170,227,206,.12)';
-      ctx.lineWidth = Math.max(2, scale * .125);
+      ctx.strokeStyle = 'rgba(170,227,206,.10)';
+      ctx.lineWidth = Math.max(1.7, scale * .095);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(225,252,224,' + light + ')';
-      ctx.lineWidth = Math.max(.8, scale * .052);
-      ctx.stroke();
-      const phase = ((time * .38 + i * .29) % 1 + 1) % 1;
-      trace(z + .2 + phase * .43, z + .78 + phase * .43, .22);
-      ctx.strokeStyle = 'rgba(219,248,218,' + (.09 * Math.sin(phase * Math.PI)) + ')';
-      ctx.lineWidth = .8;
+      ctx.strokeStyle = 'rgba(228,253,224,' + visibility + ')';
+      ctx.lineWidth = Math.max(.8, scale * .057);
       ctx.stroke();
     }
   }

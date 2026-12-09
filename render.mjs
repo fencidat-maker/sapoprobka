@@ -1,6 +1,6 @@
-import { attackTiming, canHit, channel } from './model.mjs?v=9';
-import { autumnWidth } from './autumn.mjs?v=9';
-import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=9';
+import { attackTiming, canHit, channel } from './model.mjs?v=10';
+import { autumnWidth } from './autumn.mjs?v=10';
+import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=10';
 const backdrop = new Image();
 backdrop.src = new URL('./river.jpg', import.meta.url);
 const deck = new Image();
