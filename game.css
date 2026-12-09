@@ -42,3 +42,7 @@ progress{grid-column:1/-1;width:100%;height:6px;accent-color:var(--gold)}
 @media(max-height:570px){.panel{padding-top:12px;padding-bottom:12px}.dock{padding-block:5px}.dock button{min-height:45px}h1{font-size:2rem}}
 #river{touch-action:none;user-select:none;-webkit-user-select:none}
 .dock{justify-content:center;text-align:center;color:var(--muted);font-size:.82rem}
+
+.loading{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;background:#142e2a;text-align:center}
+.loading h1,.loading p{margin:0}
+.loading progress{display:block;width:min(100%,264px);height:9px}

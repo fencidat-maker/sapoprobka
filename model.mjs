@@ -1,4 +1,5 @@
-import { boardContact, separateBoards } from './contact.mjs?v=6';
+import { autumnChannel } from './autumn.mjs?v=9';
+import { boardContact, separateBoards } from './contact.mjs?v=9';
 
 export const boards = [
   { name: 'Прокатный', cost: 0, speed: 4.2, turn: 1.05, shield: 0, info: 'Лёгкий и предсказуемый' },
@@ -6,30 +7,31 @@ export const boards = [
   { name: 'Неваляшка', cost: 650, speed: 3.8, turn: 1.14, shield: 2, info: 'Два спасения от падения за заезд' }
 ];
 export const levels = [
-  { name: 'Суринь', time: 'Суббота, 12:00', cost: 0, length: 90, gap: 13, bend: 1.12, hue: '#306e68' },
+  { name: 'Осенняя Суринь', time: 'Суббота, 16:00', cost: 0, length: 45, gap: 4, autumn: true, current: -.15, hue: '#1e6661' },
   { name: 'Тосканка', time: 'Воскресенье, 10:30', cost: 500, length: 112, gap: 21, bend: .45, hue: '#3e7882' },
   { name: 'Ключик', time: 'Воскресенье, 16:00', cost: 800, length: 125, gap: 18, bend: 1.25, hue: '#27675a' }
 ];
 export const attackTiming = { impact: .13, duration: .39 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export function channel(z, level) {
+  if (level.autumn) return autumnChannel(z);
   return { center: level.bend * (1.08 * Math.sin(z / 8.5) + .42 * Math.sin(z / 4.8)), width: 4.85 + .48 * Math.cos(z / 13) };
 }
 export function newRun(level = levels[0], board = boards[0]) {
   const people = [];
-  for (let z = 13, row = 0; z < level.length - 13; z += level.gap, row++) {
+  for (let z = level.autumn ? 9 : 13, row = 0; z < level.length - (level.autumn ? 8 : 13); z += level.gap, row++) {
     for (let lane = 0; lane < (row % 3 === 1 ? 3 : 2); lane++) {
       const offset = (row % 3 === 1 ? [-3.1, 0, 3.1] : row % 2 ? [-2.7, .8] : [-.5, 2.8])[lane];
       const pos = z + lane * 1.8;
-      const kind = people.length % 5;
-      const travel = (kind === 0 || kind >= 3) && (row + lane * 2) % 4 === 3 ? 1 : -1;
-      people.push({ id: people.length, x: channel(pos, level).center + offset, origin: offset,
-        z: pos, travel, speed: .82 + lane * .22 + (row % 3) * .12, heading: 0, kind, bumpX: 0, bumpZ: 0, velocityX: 0, velocityZ: 0,
+      const kind = people.length % 12;
+      const travel = kind !== 3 && (row + lane * 2) % 4 === 3 ? 1 : -1;
+      people.push({ id: people.length, x: channel(pos, level).center + offset * (level.autumn ? .60 : 1), origin: offset * (level.autumn ? .60 : 1),
+        z: pos, travel, speed: .82 + lane * .22 + (row % 3) * .12, heading: 0, kind, boardSkin: (people.length + levels.indexOf(level) * 8 + 24) % 24, bumpX: 0, bumpZ: 0, velocityX: 0, velocityZ: 0,
         phase: row * 1.3 + lane, color: (row + lane) % 4, splash: 0, fallen: false });
     }
   }
-  return { level, board, people, x: 0, z: 0, vx: 0, speed: 0, heading: 0, spin: 0, windupSide: 1, strokeDirection: 1, time: 0, points: 0, combo: 0, bestCombo: 0,
-    lastHit: -99, falls: 0, wet: 0, grace: 0, swing: 0, shield: board.shield, attack: null, done: false, bonus: 0, events: [] };
+  return { level, board, people, x: level.autumn ? channel(0, level).center : 0, z: 0, vx: 0, speed: 0, heading: 0, spin: 0, windupSide: 1, strokeDirection: 1, time: 0, points: 0, combo: 0, bestCombo: 0,
+    lastHit: -99, falls: 0, wet: 0, grace: 0, swing: 0, shield: board.shield, attack: null, drive: 0, steer: 0, torque: 0, done: false, bonus: 0, events: [] };
 }
 function fall(run, source) {
   if (run.grace > 0) return;
@@ -37,6 +39,7 @@ function fall(run, source) {
   run.speed *= .26;
   run.vx *= .26;
   run.spin *= .3;
+  run.drive = run.steer = run.torque = 0;
   run.combo = 0;
   run.lastHit = -99;
   if (run.shield) {
@@ -73,6 +76,8 @@ function advanceAttack(run, dt) {
   attack.landed = true;
   target.fallen = true;
   target.direction = Math.sign(target.x - run.x) || attack.side;
+  target.swimmer = { x: target.x, z: target.z, side: target.direction, vx: 0, vz: 0 };
+  target.splashOrigin = { x: target.x, z: target.z };
   run.combo++;
   run.bestCombo = Math.max(run.bestCombo, run.combo);
   run.lastHit = run.time;
@@ -83,7 +88,7 @@ function advanceAttack(run, dt) {
 
 function resolveContacts(run) {
   const playerVelocity = { x: run.vx + Math.abs(run.speed) * Math.sin(run.heading), z: run.speed * Math.cos(run.heading) };
-  const boats = run.people.filter(npc => Math.abs(npc.z - run.z) < 26);
+  const boats = run.people.filter(npc => !npc.fallen && Math.abs(npc.z - run.z) < 26);
   const velocities = boats.map(npc => ({ x: npc.velocityX, z: npc.velocityZ }));
   let impact = 0;
   for (let i = 0; i < boats.length; i++) {
@@ -123,11 +128,18 @@ export function step(run, dt, stroke, target) {
     run.swing = .32;
     run.windupSide = side;
     run.strokeDirection = direction;
-    run.speed = clamp(run.speed + direction * 2.25 * run.board.speed / 4.2, -run.board.speed * .60, run.board.speed);
-    run.vx = clamp(run.vx + turn * .76 * run.board.turn, -2.7, 2.7);
-    run.spin = clamp(run.spin + turn * .84 * run.board.turn, -1.7, 1.7);
+    run.drive = clamp(run.drive + direction * 2.25 * run.board.speed / 4.2, -3, 3);
+    run.steer = clamp(run.steer + turn * .76 * run.board.turn, -1.6, 1.6);
+    run.torque = clamp(run.torque + turn * .84 * run.board.turn, -1.7, 1.7);
     run.events.push({ type: 'paddle' });
   }
+  const transfer = 1 - Math.exp(-13 * dt);
+  run.speed = clamp(run.speed + run.drive * transfer, -run.board.speed * .60, run.board.speed);
+  run.vx = clamp(run.vx + run.steer * transfer, -2.7, 2.7);
+  run.spin = clamp(run.spin + run.torque * transfer, -1.7, 1.7);
+  run.drive *= 1 - transfer;
+  run.steer *= 1 - transfer;
+  run.torque *= 1 - transfer;
   run.heading = clamp(run.heading + run.spin * dt, -.66, .66);
   run.spin *= Math.exp(-3.2 * dt);
   run.heading *= Math.exp(-.55 * dt);
@@ -136,7 +148,7 @@ export function step(run, dt, stroke, target) {
   if (Math.abs(run.speed) < .022) run.speed = 0;
   if (Math.abs(run.vx) < .015) run.vx = 0;
   run.x += (Math.abs(run.speed) * Math.sin(run.heading) + run.vx) * dt;
-  run.z = clamp(run.z + run.speed * Math.cos(run.heading) * dt, -4, run.level.length);
+  run.z = clamp(run.z + (run.speed * Math.cos(run.heading) + (run.level.current || 0)) * dt, -4, run.level.length);
   const { center, width } = channel(run.z, run.level);
   if (Math.abs(run.x - center) > width - .42) {
     run.x = center + Math.sign(run.x - center) * (width - .47);
@@ -163,7 +175,17 @@ export function step(run, dt, stroke, target) {
     npc.z += dz;
     if (npc.fallen) {
       npc.splash += dt;
+      npc.z += (run.level.current || 0) * dt;
       npc.x += npc.bumpX * dt;
+      const swimmer = npc.swimmer;
+      if (swimmer) {
+        const bank = channel(swimmer.z, run.level);
+        const edge = bank.center + swimmer.side * (bank.width - .48);
+        swimmer.vx = clamp((edge - swimmer.x) / dt, -1.18, 1.18);
+        swimmer.vz = Math.abs(edge - swimmer.x) > .08 ? .34 : 0;
+        swimmer.x += swimmer.vx * dt;
+        swimmer.z += (swimmer.vz + (run.level.current || 0)) * dt;
+      }
     } else {
       const lane = channel(npc.z, run.level).center + npc.origin + .25 * Math.sin(run.time * 1.15 + npc.phase);
       const lateral = clamp((lane - npc.x) * 2, -.8, .8);

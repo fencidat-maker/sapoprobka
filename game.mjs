@@ -1,5 +1,5 @@
-import { boards, levels, newRun, step } from './model.mjs?v=6';
-import { makeRenderer, pickNPC } from './render.mjs?v=6';
+import { boards, levels, newRun, step } from './model.mjs?v=9';
+import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=9';
 
 const $ = id => document.getElementById(id);
 const draw = makeRenderer($('river'));
@@ -13,6 +13,10 @@ let profile = { ...defaults };
 try {
   profile = { ...defaults, ...JSON.parse(localStorage.getItem(storage)) };
 } catch {}
+if (profile.autumnRecord !== true) {
+  delete profile.best[0];
+  profile.autumnRecord = true;
+}
 function save() {
   try { localStorage.setItem(storage, JSON.stringify(profile)); } catch {}
 }
@@ -42,7 +46,7 @@ $('sound').onclick = () => {
 };
 updateSound();
 
-let mode = 'home';
+let mode = 'loading';
 let run = newRun(levels[profile.level], boards[profile.board]);
 let toastUntil = 0;
 const pointer = new Map();
@@ -77,7 +81,7 @@ function home(focus = true) {
   const best = profile.best[profile.level];
   renderPanel('<p class="eyebrow">' + run.level.time + ' · Нижегородская область</p>' +
     '<h1 id="heading" tabindex="-1">' + run.level.name + '</h1>' +
-    '<p>Греби по извилистой Сурини и уступай встречным сапам.</p>' +
+    '<p>Греби вдоль берега и уступай встречным сапам.</p>' +
     buttons('На воду', 'Причал · ' + profile.wallet) +
     '<p class="instructions">Свайп вниз — вперёд, вверх — назад. Тап по NPC рядом — удар.' + (best ? ' · Рекорд ' + best.score : '') + '</p>', focus);
   $('main-action').onclick = start;
@@ -162,7 +166,7 @@ const river = $('river');
 river.addEventListener('pointerdown', event => {
   if (event.button !== 0 || mode !== 'run') return;
   const rect = river.getBoundingClientRect();
-  const boardX = rect.left + rect.width * (.5 + run.x / 15);
+  const boardX = rect.left + rect.width * (.5 + run.x / courseWidth(run.level));
   river.setPointerCapture(event.pointerId);
   pointer.set(event.pointerId, { x: event.clientX, y: event.clientY, side: event.clientX < boardX ? -1 : 1 });
 });
@@ -214,5 +218,17 @@ function frame(now) {
   draw(run, mode === 'home' || mode === 'shop');
   requestAnimationFrame(frame);
 }
-home(false);
-requestAnimationFrame(frame);
+const progress = $('loading-progress');
+$('loading-retry').onclick = () => location.reload();
+preloadGraphics( (loaded, total) => {
+  progress.max = total;
+  progress.value = loaded;
+  if (loaded === total - 1) $('loading-status').textContent = 'Готовим реку';
+}).then(() => {
+  home(false);
+  $('loading').hidden = true;
+  requestAnimationFrame(frame);
+}).catch(() => {
+  $('loading-status').textContent = 'Не удалось загрузить графику';
+  $('loading-retry').hidden = false;
+});
