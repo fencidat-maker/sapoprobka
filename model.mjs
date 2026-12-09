@@ -1,3 +1,5 @@
+import { boardContact, separateBoards } from './contact.mjs?v=6';
+
 export const boards = [
   { name: 'Прокатный', cost: 0, speed: 4.2, turn: 1.05, shield: 0, info: 'Лёгкий и предсказуемый' },
   { name: 'Электрощука', cost: 450, speed: 5.2, turn: .94, shield: 0, info: 'Электромотор · высокая скорость' },
@@ -19,9 +21,10 @@ export function newRun(level = levels[0], board = boards[0]) {
     for (let lane = 0; lane < (row % 3 === 1 ? 3 : 2); lane++) {
       const offset = (row % 3 === 1 ? [-3.1, 0, 3.1] : row % 2 ? [-2.7, .8] : [-.5, 2.8])[lane];
       const pos = z + lane * 1.8;
-      const travel = (row + lane * 2) % 5 === 3 ? 1 : -1;
+      const kind = people.length % 5;
+      const travel = (kind === 0 || kind >= 3) && (row + lane * 2) % 4 === 3 ? 1 : -1;
       people.push({ id: people.length, x: channel(pos, level).center + offset, origin: offset,
-        z: pos, travel, speed: .82 + lane * .22 + (row % 3) * .12, heading: 0,
+        z: pos, travel, speed: .82 + lane * .22 + (row % 3) * .12, heading: 0, kind, bumpX: 0, bumpZ: 0, velocityX: 0, velocityZ: 0,
         phase: row * 1.3 + lane, color: (row + lane) % 4, splash: 0, fallen: false });
     }
   }
@@ -78,6 +81,34 @@ function advanceAttack(run, dt) {
   run.events.push({ type: 'hit', label: '+' + points + (run.combo > 1 ? ' · ×' + run.combo : '') });
 }
 
+function resolveContacts(run) {
+  const playerVelocity = { x: run.vx + Math.abs(run.speed) * Math.sin(run.heading), z: run.speed * Math.cos(run.heading) };
+  const boats = run.people.filter(npc => Math.abs(npc.z - run.z) < 26);
+  const velocities = boats.map(npc => ({ x: npc.velocityX, z: npc.velocityZ }));
+  let impact = 0;
+  for (let i = 0; i < boats.length; i++) {
+    const npc = boats[i];
+    const hit = boardContact(run, npc);
+    if (hit) impact = Math.max(impact, separateBoards(run, npc, hit, playerVelocity, velocities[i]));
+    for (let j = i + 1; j < boats.length; j++) {
+      const other = boats[j];
+      if (Math.abs(npc.z - other.z) > 2 || Math.abs(npc.x - other.x) > 2) continue;
+      const contact = boardContact(npc, other);
+      if (contact) separateBoards(npc, other, contact, velocities[i], velocities[j]);
+    }
+  }
+  boats.forEach((npc, i) => {
+    npc.bumpX += velocities[i].x - npc.velocityX;
+    npc.bumpZ += velocities[i].z - npc.velocityZ;
+  });
+  const bank = channel(run.z, run.level);
+  run.x = clamp(run.x, bank.center - bank.width + .42, bank.center + bank.width - .42);
+  run.z = Math.max(-4, run.z);
+  run.speed = playerVelocity.z / Math.cos(run.heading);
+  run.vx = playerVelocity.x - Math.abs(run.speed) * Math.sin(run.heading);
+  if (impact > 2.4) fall(run, 'npc');
+}
+
 export function step(run, dt, stroke, target) {
   if (run.done) return;
   run.events.length = 0;
@@ -125,18 +156,26 @@ export function step(run, dt, stroke, target) {
   }
   if (run.attack) advanceAttack(run, dt);
   for (const npc of run.people) {
+    npc.bumpX = (npc.bumpX || 0) * Math.exp(-2.2 * dt);
+    npc.bumpZ = (npc.bumpZ || 0) * Math.exp(-2.2 * dt);
+    const lastX = npc.x;
+    const dz = ((npc.fallen ? 0 : npc.travel * npc.speed) + npc.bumpZ) * dt;
+    npc.z += dz;
     if (npc.fallen) {
       npc.splash += dt;
-      continue;
+      npc.x += npc.bumpX * dt;
+    } else {
+      const lane = channel(npc.z, run.level).center + npc.origin + .25 * Math.sin(run.time * 1.15 + npc.phase);
+      const lateral = clamp((lane - npc.x) * 2, -.8, .8);
+      npc.x += (lateral + npc.bumpX) * dt;
+      npc.heading = clamp(Math.atan2(lateral, npc.speed), -.66, .66);
     }
-    const lastX = npc.x;
-    const dz = npc.travel * npc.speed * dt;
-    npc.z += dz;
-    npc.x = channel(npc.z, run.level).center + npc.origin + .25 * Math.sin(run.time * 1.15 + npc.phase);
-    npc.heading = Math.atan2(npc.x - lastX, Math.abs(dz));
-    const dx = Math.abs(npc.x - run.x);
-    if (npc !== run.attack?.target && dx < .74 && Math.abs(npc.z - run.z) < .85) fall(run, 'npc');
+    const bank = channel(npc.z, run.level);
+    npc.x = clamp(npc.x, bank.center - bank.width + .38, bank.center + bank.width - .38);
+    npc.velocityX = (npc.x - lastX) / dt;
+    npc.velocityZ = dz / dt;
   }
+  resolveContacts(run);
   if (run.z >= run.level.length) {
     run.done = true;
     run.bonus = Math.max(0, Math.round(500 - Math.max(0, run.time - run.level.length / 3.4) * 11));

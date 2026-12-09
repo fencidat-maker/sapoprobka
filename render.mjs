@@ -1,5 +1,5 @@
-import { attackTiming, canHit, channel } from './model.mjs?v=5';
-import { paintTerrain } from './terrain.mjs?v=5';
+import { attackTiming, canHit, channel } from './model.mjs?v=6';
+import { paintTerrain } from './terrain.mjs?v=6';
 const backdrop = new Image();
 backdrop.src = new URL('./river.jpg', import.meta.url);
 const atlas = Array.from({ length: 4 }, (_, n) => {
@@ -10,6 +10,11 @@ const atlas = Array.from({ length: 4 }, (_, n) => {
 const bodies = Object.fromEntries(['front', 'rear', 'attack'].map(view => [view, Array.from({ length: 4 }, (_, n) => {
   const img = new Image();
   img.src = new URL('./' + view + '-' + n + '.png', import.meta.url);
+  return img;
+})]));
+const cast = Object.fromEntries(['hero','swimmers','tourists'].map(group => [group, Array.from({ length: 4 }, (_, n) => {
+  const img = new Image();
+  img.src = new URL('./' + group + '-' + n + '.png', import.meta.url);
   return img;
 })]));
 const colors = ['#d57747', '#edb753', '#b5c78b', '#a8abc7'];
@@ -95,7 +100,7 @@ export function makeRenderer(canvas) {
     ctx.restore();
   }
 
-  function rider(x, y, size, heading, travel, frame, mirror, player, color, afloat = true, striking = false) {
+  function rider(x, y, size, heading, travel, frame, mirror, player, color, afloat = true, striking = false, kind = 0, cadence = 0) {
     ctx.save();
     ctx.translate(x, y);
     const tint = player ? 0 : [0, 38, 86, 155][color];
@@ -111,15 +116,18 @@ export function makeRenderer(canvas) {
     }
     ctx.restore();
     if (afloat) {
-      const body = bodies[striking ? 'attack' : travel < 0 ? 'front' : 'rear'][frame];
-      const feet = Math.abs(heading) * size * .06;
+      const costume = player ? cast.hero[striking ? 3 : frame]
+        : kind < 3 ? cast.swimmers[travel > 0 ? 3 : kind] : cast.tourists[(kind - 3) * 2 + Number(travel > 0)];
+      const body = ready(costume) ? costume : bodies[striking ? 'attack' : travel < 0 ? 'front' : 'rear'][frame];
+      const custom = body === costume;
+      const feet = Math.abs(heading) * size * .06 + cadence * size * .024;
       ctx.translate(Math.sin(heading) * size * .085, feet);
       if (mirror) ctx.scale(-1, 1);
-      if (tint) ctx.filter = 'hue-rotate(' + tint + 'deg)';
+      if (tint && !custom) ctx.filter = 'hue-rotate(' + tint + 'deg)';
       if (ready(body)) {
         const height = size * 1.04;
         const width = height * body.naturalWidth / body.naturalHeight;
-        const anchor = (striking ? [.50, .49, .49, .49]
+        const anchor = custom ? .5 : (striking ? [.50, .49, .49, .49]
           : travel < 0 ? [.52, .51, .54, .52] : [.51, .50, .48, .50])[frame];
         ctx.drawImage(body, -width * anchor, -height * .92 + size * .14, width, height);
       } else {
@@ -178,7 +186,8 @@ export function makeRenderer(canvas) {
       const bw = backdrop.naturalWidth * ratio;
       const bh = backdrop.naturalHeight * ratio;
       ctx.drawImage(backdrop, (w - bw) / 2, (h - bh) / 2, bw, bh);
-      if (ready(atlas[0])) puppet(w * .54, h * .38, w * .33, 0, -.14, true, 0);
+      if (ready(cast.hero[0])) rider(w * .54, h * .38, w * .25, -.1, 1, 0, false, true, 0);
+      else if (ready(atlas[0])) puppet(w * .54, h * .38, w * .33, 0, -.14, true, 0);
       return;
     }
     const { scale, depth, playerY, verticalScale, project } = camera(w, h, run.z);
@@ -260,7 +269,7 @@ export function makeRenderer(canvas) {
         const mirror = frame >= 2 ? actor.heading < 0 : beat >= 6;
         ripple(p.x, p.y + actor.travel * 12, scale * .64, .22);
         if (canHit(run, actor)) ripple(p.x, p.y + 2, scale * .85, .68);
-        rider(p.x, p.y, scale * 1.85, actor.heading, actor.travel, frame, mirror, false, actor.color);
+        rider(p.x, p.y, scale * 1.85, actor.heading, actor.travel, frame, mirror, false, actor.color, true, false, actor.kind, beat < 6 ? .6 : -.6);
       }
     }
     const p = project(run.x, run.z);
