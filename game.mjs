@@ -1,7 +1,7 @@
-import { frameMonitor } from './performance.mjs?v=13';
-import { snapshot, interpolate } from './motion.mjs?v=13';
-import { boards, levels, newRun, step } from './model.mjs?v=13';
-import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=13';
+import { frameMonitor } from './performance.mjs?v=15';
+import { snapshot, interpolate } from './motion.mjs?v=15';
+import { boards, levels, newRun, step } from './model.mjs?v=15';
+import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=15';
 
 const $ = id => document.getElementById(id);
 const draw = makeRenderer($('river'));
@@ -30,6 +30,7 @@ for (const name of ['paddle', 'hit', 'fall', 'shield', 'finish', 'music']) {
 effects.music.loop = true;
 let audioContext;
 const soundBuffers = new Map();
+const lastSoundAt = new Map();
 async function prepareSounds() {
   const AudioEngine = window.AudioContext || window.webkitAudioContext;
   if (!AudioEngine) return;
@@ -45,6 +46,10 @@ async function prepareSounds() {
 const soundsReady = prepareSounds();
 function play(name) {
   if (!profile.sound) return;
+  const now = performance.now();
+  const minGap = name === 'paddle' ? 95 : 0;
+  if (minGap && now - (lastSoundAt.get(name) || -Infinity) < minGap) return;
+  lastSoundAt.set(name, now);
   if (soundBuffers.has(name)) {
     if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
     const source = audioContext.createBufferSource();
@@ -225,7 +230,9 @@ let nextHud = 0;
 const setText = (id, value) => { const el=$(id); if (el.textContent !== value) el.textContent=value; };
 let previous = 0;
 let remainder = 0;
-const tick = 1 / 120;
+// 60 Hz is enough for the board physics and leaves the iPhone main thread
+// headroom for Canvas compositing and audio during rapid paddle strokes.
+const tick = 1 / 60;
 function frame(now) {
   const started = performance.now();
   const dt = Math.min(.075, (now - (previous || now)) / 1000);

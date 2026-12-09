@@ -1,16 +1,16 @@
-import { attackTiming, canHit, channel } from './model.mjs?v=13';
-import { autumnWidth } from './autumn.mjs?v=13';
-import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=13';
+import { attackTiming, canHit, channel } from './model.mjs?v=15';
+import { autumnWidth } from './autumn.mjs?v=15';
+import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=15';
 const backdrop = new Image();
 backdrop.src = new URL('./river.jpg', import.meta.url);
 const deck = new Image();
-deck.src = new URL('./npc-user-boards.png', import.meta.url);
+deck.src = new URL('./npc-user-boards.png?v=14', import.meta.url);
 const heroAtlas = new Image();
-heroAtlas.src = new URL('./hero-user-atlas.png', import.meta.url);
+heroAtlas.src = new URL('./hero-user-atlas.png?v=14', import.meta.url);
 const heroBoard = new Image();
-heroBoard.src = new URL('./hero-user-board.png', import.meta.url);
+heroBoard.src = new URL('./hero-user-board.png?v=14', import.meta.url);
 const npcAtlas = new Image();
-npcAtlas.src = new URL('./npc-user-atlas.png', import.meta.url);
+npcAtlas.src = new URL('./npc-user-atlas.png?v=14', import.meta.url);
 const npcBackFirst = new Set([4, 8, 10]);
 const ready = img => img.complete && img.naturalWidth;
 const hash = n => ((Math.sin(n * 127.1 + 8.3) * 43758.5453) % 1 + 1) % 1;
@@ -135,7 +135,8 @@ export function makeRenderer(canvas) {
     ctx.save();
     ctx.translate(x, y);
     if (mirror) ctx.scale(-1, 1);
-    ctx.drawImage(npcAtlas, frame * 112, kind * 112, 112, 112,
+    const cell = npcAtlas.naturalWidth / 12;
+    ctx.drawImage(npcAtlas, frame * cell, kind * cell, cell, cell,
       -size / 2, standing ? -size * .72 : -size / 2, size, size);
     ctx.restore();
   }
@@ -162,7 +163,8 @@ export function makeRenderer(canvas) {
     } else if (ready(deck)) {
       const col = boardSkin % 6;
       const row = Math.floor(boardSkin / 6);
-      ctx.drawImage(deck, col * 80, row * 176, 80, 176,
+      const cellWidth = deck.naturalWidth / 6, cellHeight = deck.naturalHeight / 4;
+      ctx.drawImage(deck, col * cellWidth, row * cellHeight, cellWidth, cellHeight,
         -size * .30, -size * .59, size * .60, size * 1.18);
     } else {
       oval(0, 0, size * .24, size * .48, '#f7e5b3');
@@ -172,7 +174,8 @@ export function makeRenderer(canvas) {
     if (player && afloat && ready(heroAtlas)) {
       if (mirror) ctx.scale(-1, 1);
       const sprite = size * 1.61;
-      ctx.drawImage(heroAtlas, frame % 4 * 160, Math.floor(frame / 4) * 160, 160, 160,
+      const cell = heroAtlas.naturalWidth / 4;
+      ctx.drawImage(heroAtlas, frame % 4 * cell, Math.floor(frame / 4) * cell, cell, cell,
         -sprite * 65 / 160, size * .178 - sprite * 123 / 160, sprite, sprite);
     } else if (afloat && !player) {
       npcSprite(kind, frame, Math.sin(heading) * size * .065, cadence * size * .025, size * 1.17, mirror, true);
