@@ -1,5 +1,5 @@
-import { channel } from './model.mjs?v=10';
-import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=10';
+import { channel } from './model.mjs?v=11';
+import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=11';
 
 export const autumnPlate = new Image();
 autumnPlate.src = new URL('./autumn-river-wide.jpg', import.meta.url);
@@ -104,13 +104,15 @@ function paintFoliage(ctx, run, w, playerY, verticalScale, scale, near, far) {
   }
 }
 
-export function paintTerrain(ctx, run, w, h, playerY, verticalScale) {
+export function paintTerrain(ctx, run, w, h, playerY, verticalScale, scale) {
   if (!run.level.autumn || !autumnPlate.naturalWidth) return false;
   const near = run.z + (playerY - h) / verticalScale;
   const far = run.z + playerY / verticalScale;
   const low = Math.floor((near - autumnMapStart) / autumnMapLength);
   const high = Math.floor((far - autumnMapStart) / autumnMapLength);
   const length = autumnMapLength * verticalScale;
+  const mapWidth = autumnWidth * scale;
+  const mapLeft = (w - mapWidth) / 2;
   for (let index = low; index <= high; index++) {
     const z = autumnMapStart + (index + 1) * autumnMapLength;
     const top = playerY - (z - run.z) * verticalScale;
@@ -118,14 +120,14 @@ export function paintTerrain(ctx, run, w, h, playerY, verticalScale) {
     if (index % 2) {
       ctx.translate(0, top + length);
       ctx.scale(1, -1);
-      ctx.drawImage(autumnPlate, 0, 0, w, length + .5);
+      ctx.drawImage(autumnPlate, mapLeft, 0, mapWidth, length + .5);
     } else {
-      ctx.drawImage(autumnPlate, 0, top, w, length + .5);
+      ctx.drawImage(autumnPlate, mapLeft, top, mapWidth, length + .5);
     }
     ctx.restore();
   }
-  paintWater(ctx, run, w, h, playerY, verticalScale, w / autumnWidth, near, far);
-  paintFoliage(ctx, run, w, playerY, verticalScale, w / autumnWidth, near, far);
-  paintWaterline(ctx, run, w, playerY, verticalScale, w / autumnWidth, near, far);
+  paintWater(ctx, run, w, h, playerY, verticalScale, scale, near, far);
+  paintFoliage(ctx, run, w, playerY, verticalScale, scale, near, far);
+  paintWaterline(ctx, run, w, playerY, verticalScale, scale, near, far);
   return true;
 }

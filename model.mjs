@@ -1,5 +1,5 @@
-import { autumnChannel } from './autumn.mjs?v=10';
-import { boardContact, separateBoards } from './contact.mjs?v=10';
+import { autumnChannel } from './autumn.mjs?v=11';
+import { boardContact, separateBoards } from './contact.mjs?v=11';
 
 export const boards = [
   { name: 'Прокатный', cost: 0, speed: 4.2, turn: 1.05, shield: 0, info: 'Лёгкий и предсказуемый' },
@@ -36,6 +36,36 @@ export function bankLimits(z, heading, level) {
     }
   }
   return [min, max];
+}
+
+export const temperaments = [
+  { pace: .78, weave: .08, turn: .65, avoid: .85 },
+  { pace: 1.32, weave: .16, turn: 1.1, avoid: .9 },
+  { pace: .65, weave: .08, turn: .5, avoid: .6 },
+  { pace: .85, weave: .48, turn: 1.25, avoid: .8 },
+  { pace: 1.18, weave: .02, turn: .45, avoid: 0 },
+  { pace: .72, weave: .05, turn: .6, avoid: .25 },
+  { pace: 1.10, weave: .14, turn: 1.2, avoid: 1 },
+  { pace: .60, weave: .32, turn: .7, avoid: .45 },
+  { pace: 1.48, weave: .16, turn: 1.35, avoid: .8 },
+  { pace: .90, weave: .38, turn: 1.05, avoid: .75 },
+  { pace: .76, weave: .22, turn: .9, avoid: .65 },
+  { pace: 1.22, weave: .03, turn: .5, avoid: 0 }
+];
+
+export function npcSteering(run, npc) {
+  const style = temperaments[npc.kind ?? 0];
+  const bank = channel(npc.z, run.level);
+  const ahead = (run.z - npc.z) * npc.travel;
+  const danger = Math.max(0, 1 - Math.abs(npc.x - run.x) / 2.2)
+    * Math.max(0, 1 - Math.max(0, ahead) / 7);
+  const avoids = ahead > -1.2 ? danger * style.avoid : 0;
+  const side = Math.abs(npc.x - run.x) > .12 ? Math.sign(npc.x - run.x)
+    : (npc.id ?? npc.kind ?? 0) % 2 ? 1 : -1;
+  const lane = clamp(bank.center + npc.origin + style.weave * Math.sin(run.time * .86 + npc.phase)
+    + side * avoids * 1.5, bank.center - bank.width + .55, bank.center + bank.width - .55);
+  return { lateral: clamp((lane - npc.x) * 1.7, -style.turn, style.turn),
+    pace: style.pace * (1 - avoids * .30) };
 }
 
 export function newRun(level = levels[0], board = boards[0]) {
@@ -192,7 +222,8 @@ export function step(run, dt, stroke, target) {
     npc.bumpX = (npc.bumpX || 0) * Math.exp(-2.2 * dt);
     npc.bumpZ = (npc.bumpZ || 0) * Math.exp(-2.2 * dt);
     const lastX = npc.x;
-    const dz = ((npc.fallen ? 0 : npc.travel * npc.speed) + npc.bumpZ) * dt;
+    const steering = npc.fallen ? { lateral: 0, pace: 0 } : npcSteering(run, npc);
+    const dz = ((npc.fallen ? 0 : npc.travel * npc.speed * steering.pace) + npc.bumpZ) * dt;
     npc.z += dz;
     if (npc.fallen) {
       npc.splash += dt;
@@ -208,8 +239,7 @@ export function step(run, dt, stroke, target) {
         swimmer.z += (swimmer.vz + (run.level.current || 0)) * dt;
       }
     } else {
-      const lane = channel(npc.z, run.level).center + npc.origin + .25 * Math.sin(run.time * 1.15 + npc.phase);
-      const lateral = clamp((lane - npc.x) * 2, -.8, .8);
+      const lateral = steering.lateral;
       npc.x += (lateral + npc.bumpX) * dt;
       npc.heading = clamp(Math.atan2(lateral, npc.speed), -.66, .66);
     }

@@ -1,6 +1,6 @@
-import { attackTiming, canHit, channel } from './model.mjs?v=10';
-import { autumnWidth } from './autumn.mjs?v=10';
-import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=10';
+import { attackTiming, canHit, channel } from './model.mjs?v=11';
+import { autumnWidth } from './autumn.mjs?v=11';
+import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=11';
 const backdrop = new Image();
 backdrop.src = new URL('./river.jpg', import.meta.url);
 const deck = new Image();
@@ -16,7 +16,7 @@ const ready = img => img.complete && img.naturalWidth;
 const hash = n => ((Math.sin(n * 127.1 + 8.3) * 43758.5453) % 1 + 1) % 1;
 
 export function courseWidth(level) {
-  return level.autumn ? autumnWidth : 15;
+  return (level.autumn ? autumnWidth : 15) / 1.15;
 }
 
 function camera(w, h, run) {
@@ -191,7 +191,7 @@ export function makeRenderer(canvas) {
     const { scale, depth, playerY, verticalScale, project } = camera(w, h, run);
     const far = run.z + depth + 5;
     const near = run.z - depth * .45;
-    if (!paintTerrain(ctx, run, w, h, playerY, verticalScale)) {
+    if (!paintTerrain(ctx, run, w, h, playerY, verticalScale, scale)) {
       ctx.fillStyle = '#4d6240';
       ctx.fillRect(0, 0, w, h);
       function water(extra, fill) {
@@ -225,16 +225,37 @@ export function makeRenderer(canvas) {
       }
       paintWaterline(ctx, run, w, playerY, verticalScale, scale, near, far);
     }
-    if (run.level.length < far) {
-      const { center, width } = channel(run.level.length, run.level);
-      const p = project(center - width, run.level.length);
-      const tile = width * scale / 8;
-      for (let i = 0; i < 16; i++) {
-        ctx.fillStyle = i % 2 ? '#f0d892' : '#203831';
-        ctx.fillRect(p.x + i * tile, p.y - 4, tile + .3, 5);
-        ctx.fillStyle = i % 2 ? '#203831' : '#f0d892';
-        ctx.fillRect(p.x + i * tile, p.y + 1, tile + .3, 5);
+    for (const [z, label] of [[1.8, 'СТАРТ'], [run.level.length, 'ФИНИШ']]) {
+      if (z < near || z > far) continue;
+      const { center, width } = channel(z, run.level);
+      const left = project(center - width - .15, z);
+      const right = project(center + width + .15, z);
+      const ropeY = t => left.y - scale * .47 + Math.sin(t * Math.PI) * scale * .32;
+      ctx.strokeStyle = '#594733';
+      ctx.lineWidth = Math.max(1.2, scale * .045);
+      ctx.beginPath();
+      ctx.moveTo(left.x, left.y + scale * .16);
+      ctx.lineTo(left.x, ropeY(0));
+      for (let i = 1; i <= 24; i++) ctx.lineTo(left.x + (right.x - left.x) * i / 24, ropeY(i / 24));
+      ctx.lineTo(right.x, right.y + scale * .16);
+      ctx.stroke();
+      for (let i = 1; i < 13; i++) {
+        const t = i / 13;
+        const x = left.x + (right.x - left.x) * t;
+        const y = ropeY(t);
+        const flutter = Math.sin(run.time * 2.4 + i * .9) * scale * .055;
+        ctx.fillStyle = ['#d87b49', '#f0d7a1', '#5a9182'][i % 3];
+        ctx.beginPath();
+        ctx.moveTo(x - scale * .13, y);
+        ctx.lineTo(x + scale * .13, y);
+        ctx.lineTo(x + flutter, y + scale * .32);
+        ctx.closePath();
+        ctx.fill();
       }
+      ctx.fillStyle = '#f9e6be';
+      ctx.textAlign = 'center';
+      ctx.font = '800 ' + Math.round(scale * .32) + 'px system-ui';
+      ctx.fillText(label, (left.x + right.x) / 2, left.y - scale * .67);
     }
     const ticks = Math.floor(run.time * 10);
     const actors = [...run.people, run].sort((a,b) => b.z - a.z);

@@ -1,5 +1,5 @@
-import { boards, levels, newRun, step } from './model.mjs?v=10';
-import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=10';
+import { boards, levels, newRun, step } from './model.mjs?v=11';
+import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=11';
 
 const $ = id => document.getElementById(id);
 const draw = makeRenderer($('river'));
