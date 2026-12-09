@@ -1,8 +1,8 @@
-import { channel } from './model.mjs?v=15';
-import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=15';
+import { channel } from './model.mjs?v=17';
+import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=17';
 
 export const autumnPlate = new Image();
-autumnPlate.src = new URL('./autumn-river-wide.jpg', import.meta.url);
+autumnPlate.src = new URL('./autumn-river-wide.png?v=17', import.meta.url);
 const foliage = new Image();
 foliage.src = new URL('./autumn-foliage.png', import.meta.url);
 const hash = n => Math.sin(n * 91.73 + 6.1) * 43758 % 1 + 1;

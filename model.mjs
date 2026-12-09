@@ -1,5 +1,5 @@
-import { autumnChannel } from './autumn.mjs?v=15';
-import { boardContact, separateBoards } from './contact.mjs?v=15';
+import { autumnChannel } from './autumn.mjs?v=17';
+import { boardContact, separateBoards } from './contact.mjs?v=17';
 
 export const boards = [
   { name: 'Прокатный', cost: 0, speed: 4.2, turn: 1.05, shield: 0, info: 'Лёгкий и предсказуемый' },
