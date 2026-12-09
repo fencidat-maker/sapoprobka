@@ -1,6 +1,6 @@
-import { attackTiming, canHit, channel } from './model.mjs?v=11';
-import { autumnWidth } from './autumn.mjs?v=11';
-import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=11';
+import { attackTiming, canHit, channel } from './model.mjs?v=12';
+import { autumnWidth } from './autumn.mjs?v=12';
+import { autumnPlate, paintTerrain, paintWaterline, prepareTerrain } from './terrain.mjs?v=12';
 const backdrop = new Image();
 backdrop.src = new URL('./river.jpg', import.meta.url);
 const deck = new Image();
@@ -16,7 +16,7 @@ const ready = img => img.complete && img.naturalWidth;
 const hash = n => ((Math.sin(n * 127.1 + 8.3) * 43758.5453) % 1 + 1) % 1;
 
 export function courseWidth(level) {
-  return (level.autumn ? autumnWidth : 15) / 1.15;
+  return (level.autumn ? autumnWidth : 15) / 1.5;
 }
 
 function camera(w, h, run) {
@@ -33,7 +33,7 @@ export function pickNPC(run, w, h, x, y) {
   let nearest;
   let best = Infinity;
   for (const npc of run.people) {
-    if (npc.fallen) continue;
+    if (npc.fallen || npc.active === false) continue;
     const p = project(npc.x, npc.z);
     const dx = (p.x - x) / Math.max(14, scale * .65);
     const dy = (p.y - scale * .38 - y) / Math.max(20, scale * 1.08);
@@ -258,7 +258,7 @@ export function makeRenderer(canvas) {
       ctx.fillText(label, (left.x + right.x) / 2, left.y - scale * .67);
     }
     const ticks = Math.floor(run.time * 10);
-    const actors = [...run.people, run].sort((a,b) => b.z - a.z);
+    const actors = [...run.people.filter(npc => npc.active !== false), run].sort((a,b) => b.z - a.z);
     for (const actor of actors) {
       const p = project(actor.x, actor.z);
       if (p.y < -100 || p.y > h + 100) continue;

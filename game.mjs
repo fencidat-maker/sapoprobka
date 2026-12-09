@@ -1,5 +1,6 @@
-import { boards, levels, newRun, step } from './model.mjs?v=11';
-import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=11';
+import { snapshot, interpolate } from './motion.mjs?v=12';
+import { boards, levels, newRun, step } from './model.mjs?v=12';
+import { courseWidth, makeRenderer, pickNPC, preloadGraphics } from './render.mjs?v=12';
 
 const $ = id => document.getElementById(id);
 const draw = makeRenderer($('river'));
@@ -46,6 +47,7 @@ $('sound').onclick = () => {
 };
 updateSound();
 
+let previousPose;
 let mode = 'loading';
 let run = newRun(levels[profile.level], boards[profile.board]);
 let toastUntil = 0;
@@ -60,6 +62,7 @@ function clearInput() {
 function setMode(next) {
   clearInput();
   mode = next;
+  previousPose = undefined;
   const running = next === 'run';
   $('panel').hidden = running;
   $('dock').hidden = !running;
@@ -199,6 +202,7 @@ function frame(now) {
     remainder += dt;
     while (remainder >= tick && !run.done) {
       remainder -= tick;
+      previousPose = snapshot(run);
       step(run, tick, strokes.shift(), targets.shift());
       for (const event of run.events) {
         if (effects[event.type]) play(event.type);
@@ -215,7 +219,7 @@ function frame(now) {
     $('distance').value = 100 * Math.max(0, run.z) / run.level.length;
     if (run.done) finish();
   } else remainder = 0;
-  draw(run, mode === 'home' || mode === 'shop');
+  draw(mode === 'run' ? interpolate(previousPose, run, remainder / tick) : run, mode === 'home' || mode === 'shop');
   requestAnimationFrame(frame);
 }
 const progress = $('loading-progress');

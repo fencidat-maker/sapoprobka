@@ -1,5 +1,5 @@
-import { autumnChannel } from './autumn.mjs?v=11';
-import { boardContact, separateBoards } from './contact.mjs?v=11';
+import { autumnChannel } from './autumn.mjs?v=12';
+import { boardContact, separateBoards } from './contact.mjs?v=12';
 
 export const boards = [
   { name: 'Прокатный', cost: 0, speed: 4.2, turn: 1.05, shield: 0, info: 'Лёгкий и предсказуемый' },
@@ -70,14 +70,14 @@ export function npcSteering(run, npc) {
 
 export function newRun(level = levels[0], board = boards[0]) {
   const people = [];
-  for (let z = level.autumn ? 9 : 13, row = 0; z < level.length - (level.autumn ? 8 : 13); z += level.gap, row++) {
+  for (let z = level.autumn ? 9 : 13, row = 0; z < level.length + 20; z += level.gap, row++) {
     for (let lane = 0; lane < (row % 3 === 1 ? 3 : 2); lane++) {
       const offset = (row % 3 === 1 ? [-3.1, 0, 3.1] : row % 2 ? [-2.7, .8] : [-.5, 2.8])[lane];
       const pos = z + lane * 1.8;
       const kind = people.length % 12;
       const travel = kind !== 3 && (row + lane * 2) % 4 === 3 ? 1 : -1;
       people.push({ id: people.length, x: channel(pos, level).center + offset * (level.autumn ? .60 : 1), origin: offset * (level.autumn ? .60 : 1),
-        z: pos, travel, speed: .82 + lane * .22 + (row % 3) * .12, heading: 0, kind, boardSkin: (people.length + levels.indexOf(level) * 8 + 24) % 24, bumpX: 0, bumpZ: 0, velocityX: 0, velocityZ: 0,
+        z: pos, active: pos < 30, travel, speed: .82 + lane * .22 + (row % 3) * .12, heading: 0, kind, boardSkin: (people.length + levels.indexOf(level) * 8 + 24) % 24, bumpX: 0, bumpZ: 0, velocityX: 0, velocityZ: 0,
         phase: row * 1.3 + lane, color: (row + lane) % 4, splash: 0, fallen: false });
     }
   }
@@ -184,7 +184,7 @@ export function step(run, dt, stroke, target) {
     run.torque = clamp(run.torque + turn * .84 * run.board.turn, -1.7, 1.7);
     run.events.push({ type: 'paddle' });
   }
-  const transfer = 1 - Math.exp(-13 * dt);
+  const transfer = 1 - Math.exp(-8 * dt);
   run.speed = clamp(run.speed + run.drive * transfer, -run.board.speed * .60, run.board.speed);
   run.vx = clamp(run.vx + run.steer * transfer, -2.7, 2.7);
   run.spin = clamp(run.spin + run.torque * transfer, -1.7, 1.7);
@@ -219,6 +219,10 @@ export function step(run, dt, stroke, target) {
   }
   if (run.attack) advanceAttack(run, dt);
   for (const npc of run.people) {
+    if (npc.active === false) {
+      if (npc.z - run.z >= 30) continue;
+      npc.active = true;
+    }
     npc.bumpX = (npc.bumpX || 0) * Math.exp(-2.2 * dt);
     npc.bumpZ = (npc.bumpZ || 0) * Math.exp(-2.2 * dt);
     const lastX = npc.x;
