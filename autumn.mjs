@@ -77,7 +77,11 @@ const renderedShore = [
 ];
 
 export function autumnChannel(z) {
-  const y = (1 - autumnMapPosition(z) / autumnMapLength) * 1650;
+  // The rendered plate deliberately skips its 22.5% black generator margin.
+  // Convert the destination coordinate back to the shoreline trace's source
+  // coordinate so the physics contour follows the visible river again.
+  const destinationY = (1 - autumnMapPosition(z) / autumnMapLength) * 1650;
+  const y = 371 + destinationY * (3200 / 4128);
   const i = Math.min(renderedShore.length - 2, Math.floor(y / 5));
   const t = Math.max(0, Math.min(1, (y - i * 5) / 5));
   const [a, b] = renderedShore[i];

@@ -1,5 +1,5 @@
-import { channel } from './model.mjs?v=21';
-import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=21';
+import { channel } from './model.mjs?v=22';
+import { autumnMapLength, autumnMapStart, autumnWidth } from './autumn.mjs?v=22';
 
 export const autumnPlate = new Image();
 autumnPlate.src = new URL('./autumn-river-wide-hd.jpg', import.meta.url);
